@@ -1,0 +1,43 @@
+function creationTime(pr) {
+  const time = Date.parse(pr.created);
+  return Number.isNaN(time) ? Infinity : time;
+}
+
+export function groupPullRequests(prs, order = 'oldest') {
+  const compare = (a, b) => {
+    const first = creationTime(a);
+    const second = creationTime(b);
+    if (first === second) return 0;
+    if (first === Infinity) return 1;
+    if (second === Infinity) return -1;
+    return order === 'newest' ? second - first : first - second;
+  };
+  return {
+    published: prs.filter(pr => !pr.draft).sort(compare),
+    drafts: prs.filter(pr => pr.draft).sort(compare)
+  };
+}
+
+export function filterPullRequests(prs, filter, identityId) {
+  if (filter === 'all') return prs;
+  if ((filter !== 'mine' && filter !== 'others') || !identityId) {
+    throw new Error('An authenticated user is required for author filters.');
+  }
+
+  const currentUser = identityId.toLowerCase();
+  return prs.filter(pr => {
+    if (typeof pr.authorId !== 'string' || !pr.authorId.trim()) return false;
+    const mine = pr.authorId.toLowerCase() === currentUser;
+    return filter === 'mine' ? mine : !mine;
+  });
+}
+
+export function partitionActiveDiscussions(prs, results) {
+  const matching = [];
+  const failures = [];
+  results.forEach((result, index) => {
+    if (result.status === 'rejected') failures.push(result.reason);
+    else if (result.value.active > 0) matching.push(prs[index]);
+  });
+  return { matching, failures };
+}

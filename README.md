@@ -1,1 +1,39 @@
-# PR-Desk
+# PR Desk
+
+A local proof of concept that lists active pull requests for selected repositories in one Azure DevOps Services project.
+
+## Connect
+
+Use an organization-approved Azure DevOps personal access token (PAT) scoped to the intended organization with **Code (read)** permission. Choose the shortest practical lifetime. See Microsoft's [PAT documentation](https://learn.microsoft.com/en-us/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate?view=azure-devops).
+
+1. Open [http://localhost:4177](http://localhost:4177).
+2. Enter your Azure DevOps organization **name** (not its URL), project name and PAT directly into the app. Do not share the token in chat.
+3. Select **Connect**. The app verifies access to the project's repositories, then you can choose which repositories to display.
+
+Selected repositories appear at the top of the list. Search filters repository names as you type without changing your selection. Use **Reload repositories** to update the repository list while retaining your selection. To connect to another organization or project, disconnect and enter the new details.
+
+Published pull requests appear above drafts. Choose oldest or newest first within each section; the browser remembers your choice. The author filter shows all PRs, those you created, or those created by others. PRs without an author ID are excluded from author-specific filters. Select **Active discussions only** to show PRs with active discussion threads. If a count cannot be loaded, the PR is excluded and a warning is shown; use **Refresh** to retry. Each PR shows discussion-thread counts by status. A thread counts once, regardless of replies; deleted threads, deleted comments and system-only activity are excluded. Statuses with no threads are omitted except Active. Pull requests and counts refresh automatically every five minutes while the page is open and repositories are selected. The ring beside the auto-refresh label shows the time remaining, and pauses when no repositories are selected. **Refresh** also reloads them on demand without resetting the automatic schedule. Browser scheduling may delay refreshes in background tabs.
+
+The app saves the connection, including the PAT, in `.local\connection.dat` encrypted with Windows Data Protection for the current Windows user on this computer. Other processes running as that user can access it; protect your Windows account and don't share the file. The PAT is not stored in browser local storage. Browser password managers may offer to save it; avoid doing so unless your organization's policy permits it. Disconnect deletes the saved connection. The app restores it on restart; if the PAT expires or access is revoked, reconnect with a valid token.
+
+The organization, project and repository selections are also saved in browser local storage. Repository selections are specific to the browser and project, and persist across refreshes and server restarts in that browser.
+
+Use **Dark mode** in the top bar to switch themes. The app follows your system theme until you choose a preference, which is remembered in the browser.
+
+This app no longer uses Azure CLI. Any previously created Azure CLI cache remains separately in the local `.azure` folder.
+
+## Run
+
+Requires Node.js 20 or newer. From this folder:
+
+```powershell
+npm start
+```
+
+This is a single-user local development proof of concept. It is not intended for deployment or exposure to a network.
+
+## Tests
+
+```powershell
+npm test
+```

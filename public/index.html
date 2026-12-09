@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PR Desk</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="PR Desk home"><span class="brand-mark" aria-hidden="true">↗</span> PR Desk</a>
+    <div class="top-right">
+      <button id="theme-toggle" class="button subtle theme-toggle" type="button" aria-pressed="false">Dark mode</button>
+      <button id="logout" class="button subtle" hidden>Disconnect</button>
+    </div>
+  </header>
+  <main>
+    <div class="heading">
+      <div><h1>Pull requests</h1><p>Your repositories, in one place.</p></div>
+      <div class="heading-actions">
+        <span class="product-tag">AZURE DEVOPS</span>
+        <button id="reload-repositories" class="button secondary" type="button" hidden>↻ Reload repositories</button>
+      </div>
+    </div>
+    <div id="notice" class="notice" role="alert" hidden></div>
+    <section id="login-section" class="setup" aria-labelledby="login-title" hidden>
+      <div class="setup-intro"><h2 id="login-title">Connect your account</h2><p>Use an organization-approved personal access token with Code (read) access. Windows protects your saved connection for this user account.</p></div>
+      <form id="login-form" class="form-grid" autocomplete="off">
+        <label>Organization<input name="organization" required placeholder="e.g. contoso" autocomplete="off"></label>
+        <label>Project<input name="project" required placeholder="Project name" autocomplete="off"></label>
+        <label>Personal access token<input name="token" type="password" required autocomplete="off" spellcheck="false"></label>
+        <div class="form-action"><button class="button primary" type="submit">Connect</button><span>Disconnect removes the saved token.</span></div>
+      </form>
+    </section>
+    <div id="workspace" hidden>
+      <div class="workspace-grid">
+        <aside class="repositories" aria-labelledby="repo-title">
+          <div class="panel-heading"><div><h2 id="repo-title">Repositories</h2><p>Select what to watch</p></div><span id="repo-count" class="count">0</span></div>
+          <div class="repo-search"><input id="repo-search" type="search" aria-label="Search repositories" placeholder="Search repositories" autocomplete="off" disabled></div>
+          <div id="repo-list" class="repo-list"><p class="placeholder">Loading repositories…</p></div>
+        </aside>
+        <section class="results" aria-labelledby="results-title">
+          <div class="results-heading">
+            <div><h2 id="results-title">Active pull requests</h2><p id="results-summary">Select repositories to see their open pull requests.</p></div>
+            <div class="refresh-actions">
+              <button id="refresh" class="button secondary" type="button" disabled>↻ <span>Refresh</span></button>
+              <span class="refresh-hint">
+                <svg id="refresh-countdown" class="refresh-countdown" viewBox="0 0 20 20" role="img" aria-label="Automatic refresh paused">
+                  <circle class="countdown-track" cx="10" cy="10" r="8"></circle>
+                  <circle class="countdown-remaining" cx="10" cy="10" r="8" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"></circle>
+                </svg>
+                <span id="refresh-hint-text">Auto-refresh: paused</span>
+              </span>
+            </div>
+          </div>
+          <div class="pr-controls">
+            <fieldset class="author-filters">
+              <legend>Author</legend>
+              <label><input type="radio" name="author" value="all" checked><span>All</span></label>
+              <label><input type="radio" name="author" value="mine" disabled><span>Only mine</span></label>
+              <label><input type="radio" name="author" value="others" disabled><span>Only others</span></label>
+            </fieldset>
+            <label class="discussion-filter"><input id="active-discussions-only" type="checkbox"> Active discussions only</label>
+            <label class="sort-control" for="pr-sort">Sort
+              <select id="pr-sort">
+                <option value="oldest">Oldest first</option>
+                <option value="newest">Newest first</option>
+              </select>
+            </label>
+          </div>
+          <p id="author-warning" class="author-warning" role="status" hidden></p>
+          <p id="discussion-warning" class="author-warning" role="status" hidden></p>
+          <div id="pr-list" class="pr-list"><div class="empty"><span class="empty-mark" aria-hidden="true">↗</span><strong>Nothing to review yet</strong><p>Choose repositories on the left to build your view.</p></div></div>
+        </section>
+      </div>
+    </div>
+  </main>
+  <footer>PR Desk <span>·</span> A local proof of concept</footer>
+</body>
+</html>

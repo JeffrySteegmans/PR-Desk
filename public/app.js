@@ -1,0 +1,459 @@
+import { loadSelection, saveSelection, orderRepositories, filterRepositories } from './preferences.js';
+import { createAutoRefresh, REFRESH_INTERVAL_MS } from './auto-refresh.js';
+import { groupPullRequests, filterPullRequests, partitionActiveDiscussions } from './pull-requests.js';
+
+const $ = selector => document.querySelector(selector);
+let storageWarning = '';
+const store = {
+  get(key, fallback = '') {
+    try { return localStorage.getItem(key) ?? fallback; }
+    catch { storageWarning = 'Browser storage is unavailable; preferences cannot be saved.'; message(''); return fallback; }
+  },
+  set(key, value) {
+    try { localStorage.setItem(key, value); }
+    catch { storageWarning = 'Browser storage is unavailable; preferences cannot be saved.'; message(''); }
+  }
+};
+const state = {
+  repos: [], selected: new Set(), organization: '', project: '', generation: 0,
+  renderGeneration: 0, prs: null, identityId: null, identityError: '', authorFilter: 'all',
+  sortOrder: 'oldest', activeDiscussionsOnly: false, discussionCache: new Map()
+};
+const notice = $('#notice');
+
+function message(text) {
+  notice.textContent = [text, storageWarning].filter(Boolean).join(' ');
+  notice.hidden = !notice.textContent;
+}
+
+const themeToggle = $('#theme-toggle');
+const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+let savedTheme = store.get('prdesk.theme');
+if (savedTheme !== 'dark' && savedTheme !== 'light') savedTheme = '';
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  themeToggle.setAttribute('aria-pressed', String(theme === 'dark'));
+}
+applyTheme(savedTheme || (systemTheme.matches ? 'dark' : 'light'));
+systemTheme.addEventListener('change', event => {
+  if (!savedTheme) applyTheme(event.matches ? 'dark' : 'light');
+});
+themeToggle.addEventListener('click', () => {
+  savedTheme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  applyTheme(savedTheme);
+  store.set('prdesk.theme', savedTheme);
+});
+
+const autoRefresh = createAutoRefresh(
+  async () => {
+    updateCountdown();
+    try { await loadPullRequests({ automatic: true }); }
+    finally { setTimeout(updateCountdown, 0); }
+  },
+  error => message(`Automatic refresh failed: ${error.message}`)
+);
+
+function updateCountdown() {
+  const remaining = autoRefresh.remaining();
+  const running = autoRefresh.isRunning();
+  const seconds = remaining === null ? 0 : Math.ceil(remaining / 1000);
+  const label = remaining === null ? 'Automatic refresh paused' :
+    running ? 'Automatic refresh in progress' :
+      `Next automatic refresh in ${Math.floor(seconds / 60)} minutes ${seconds % 60} seconds`;
+  $('#refresh-countdown').setAttribute('aria-label', label);
+  $('#refresh-countdown').setAttribute('title', label);
+  $('.countdown-remaining').setAttribute('stroke-dashoffset',
+    String(100 * (1 - (remaining ?? 0) / REFRESH_INTERVAL_MS)));
+  $('#refresh-hint-text').textContent = remaining === null ? 'Auto-refresh: paused' :
+    running ? 'Refreshing…' : 'Auto-refresh: 5 min';
+}
+setInterval(updateCountdown, 1000);
+
+async function request(path, options) {
+  const response = await fetch(path, options);
+  const value = await response.json();
+  if (!response.ok) throw new Error(value.error || `Request failed (${response.status}).`);
+  return value;
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function params() { return new URLSearchParams({ organization: state.organization, project: state.project }); }
+
+function renderRepositories(focusId = null) {
+  const list = $('#repo-list');
+  list.replaceChildren();
+  let focusInput = null;
+  $('#repo-count').textContent = String(state.repos.length);
+  if (!state.repos.length) {
+    list.append(element('p', 'placeholder', 'No repositories found in this project.'));
+    return;
+  }
+  const visible = filterRepositories(orderRepositories(state.repos, state.selected), $('#repo-search').value);
+  if (!visible.length) {
+    const noMatches = element('p', 'placeholder', 'No repositories match your search.');
+    noMatches.setAttribute('role', 'status');
+    list.append(noMatches);
+    return;
+  }
+  for (const repo of visible) {
+    const label = element('label', 'repo-option');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = state.selected.has(repo.id);
+    if (repo.id === focusId) focusInput = input;
+    input.addEventListener('change', () => {
+      const hadFocus = document.activeElement === input;
+      if (input.checked) state.selected.add(repo.id); else state.selected.delete(repo.id);
+      saveSelection(store, state.organization, state.project, state.selected);
+      renderRepositories(hadFocus ? repo.id : null);
+      loadPullRequests();
+    });
+    label.append(input, element('span', '', repo.name));
+    list.append(label);
+  }
+  if (focusInput) focusInput.focus();
+}
+
+$('#repo-search').addEventListener('input', () => renderRepositories());
+
+function empty(title, detail) {
+  const wrapper = element('div', 'empty');
+  wrapper.append(element('span', 'empty-mark', '↗'), element('strong', '', title), element('p', '', detail));
+  return wrapper;
+}
+
+function renderPullRequests(groups, uncertain = false) {
+  const list = $('#pr-list');
+  list.replaceChildren();
+  if (!groups.published.length && !groups.drafts.length) {
+    list.append(uncertain
+      ? empty('Unable to verify discussions', 'Refresh to retry the unavailable discussion counts.')
+      : state.authorFilter === 'all' && !state.activeDiscussionsOnly
+        ? empty('All clear', 'No active pull requests in the selected repositories.')
+        : empty('No matching pull requests', 'Try adjusting the filters.'));
+    return [];
+  }
+  const countNodes = [];
+  for (const [heading, prs] of [['Published', groups.published], ['Drafts', groups.drafts]]) {
+    const section = element('section', 'pr-group');
+    const groupHeading = element('h3', 'pr-group-heading', `${heading} · ${prs.length}`);
+    groupHeading.id = `pr-group-${heading.toLowerCase()}`;
+    section.setAttribute('aria-labelledby', groupHeading.id);
+    section.append(groupHeading);
+    if (!prs.length) section.append(element('p', 'pr-group-empty', `No ${heading === 'Drafts' ? 'draft' : 'published'} pull requests.`));
+    for (const pr of prs) {
+      const row = element('article', 'pr-row');
+      const indicator = element('div', pr.draft ? 'pr-icon draft-icon' : 'pr-icon', '↗');
+      indicator.setAttribute('aria-hidden', 'true');
+      const content = element('div', 'pr-content');
+      const title = element('a', 'pr-title', pr.title);
+      title.href = pr.url;
+      title.target = '_blank';
+      title.rel = 'noopener noreferrer';
+      const meta = element('div', 'pr-meta');
+      meta.append(element('span', 'repo-name', pr.repository), element('span', '', `#${pr.id}`), element('span', '', `by ${pr.author}`));
+      if (pr.created && !Number.isNaN(Date.parse(pr.created))) {
+        meta.append(element('span', '', `opened ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(pr.created))}`));
+      }
+      const branch = element('div', 'branch', `${pr.source} → ${pr.target}`);
+      const discussions = element('div', 'discussion-counts', 'Loading discussions…');
+      discussions.setAttribute('aria-live', 'polite');
+      countNodes.push(discussions);
+      content.append(title, meta, branch, discussions);
+      row.append(indicator, content);
+      if (pr.draft) row.append(element('span', 'draft', 'Draft'));
+      section.append(row);
+    }
+    list.append(section);
+  }
+  return countNodes;
+}
+
+function discussionCounts(pr, cache) {
+  const key = `${pr.repositoryId}:${pr.id}`;
+  if (!cache.has(key)) {
+    const query = params();
+    query.set('repository', pr.repositoryId);
+    query.set('pullRequest', String(pr.id));
+    const counts = request(`/api/discussion-counts?${query}`).then(value => {
+      const keys = ['active', 'pending', 'resolved', 'wontFix', 'closed', 'byDesign', 'unknown'];
+      if (!keys.every(key => Number.isInteger(value[key]) && value[key] >= 0)) {
+        throw new Error('Azure DevOps returned invalid discussion counts.');
+      }
+      return value;
+    });
+    cache.set(key, counts);
+  }
+  return cache.get(key);
+}
+
+async function loadDiscussionCounts(prs, nodes, generation, cache) {
+  const statuses = [
+    ['active', 'active'], ['pending', 'pending'], ['resolved', 'resolved'],
+    ['wontFix', "won't fix"], ['closed', 'closed'], ['byDesign', 'by design'], ['unknown', 'unknown']
+  ];
+  let next = 0;
+  async function worker() {
+    while (generation === state.renderGeneration && next < prs.length) {
+      const index = next++;
+      const pr = prs[index];
+      try {
+        const counts = await discussionCounts(pr, cache);
+        if (generation !== state.renderGeneration) return;
+        const total = statuses.reduce((sum, [key]) => sum + counts[key], 0);
+        const details = statuses.filter(([key]) => key === 'active' || counts[key] > 0)
+          .map(([key, label]) => `${counts[key]} ${label}`);
+        nodes[index].textContent = `${total} ${total === 1 ? 'discussion' : 'discussions'} · ${details.join(' · ')}`;
+        if (counts.active > 0) nodes[index].classList.add('has-active');
+      } catch (error) {
+        if (generation !== state.renderGeneration) return;
+        nodes[index].textContent = `Discussions unavailable: ${error.message} Refresh to retry.`;
+        nodes[index].classList.add('discussion-error');
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(5, prs.length) }, () => worker()));
+}
+
+async function checkDiscussionCounts(prs, generation, cache) {
+  const results = new Array(prs.length);
+  let next = 0;
+  async function worker() {
+    while (generation === state.renderGeneration && next < prs.length) {
+      const index = next++;
+      try { results[index] = { status: 'fulfilled', value: await discussionCounts(prs[index], cache) }; }
+      catch (reason) { results[index] = { status: 'rejected', reason }; }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(5, prs.length) }, () => worker()));
+  return results;
+}
+
+function discussionWarning(text = '') {
+  const warning = $('#discussion-warning');
+  warning.textContent = text;
+  warning.hidden = !text;
+}
+
+function updateAuthorWarning() {
+  const missing = state.authorFilter !== 'all' && state.prs
+    ? state.prs.filter(pr => typeof pr.authorId !== 'string' || !pr.authorId.trim()).length : 0;
+  const warning = $('#author-warning');
+  warning.textContent = [
+    state.identityError,
+    missing ? `${missing} ${missing === 1 ? 'pull request has' : 'pull requests have'} no author ID and ${missing === 1 ? 'is' : 'are'} excluded from this filter.` : ''
+  ].filter(Boolean).join(' ');
+  warning.hidden = !warning.textContent;
+}
+
+async function loadIdentity() {
+  if (state.identityId) return;
+  try {
+    const identity = await request('/api/identity');
+    if (typeof identity.id !== 'string' || !identity.id.trim()) throw new Error('The authenticated user ID is missing.');
+    state.identityId = identity.id;
+    state.identityError = '';
+    document.querySelectorAll('input[name="author"]:not([value="all"])').forEach(input => { input.disabled = false; });
+  } catch (error) {
+    state.identityError = `Could not identify your Azure DevOps account: ${error.message} Reload repositories to retry.`;
+  }
+  updateAuthorWarning();
+}
+
+async function renderCurrentPullRequests({ preserveExisting = false } = {}) {
+  if (state.prs === null) return;
+  const generation = ++state.renderGeneration;
+  const cache = state.discussionCache;
+  let prs = filterPullRequests(state.prs, state.authorFilter, state.identityId);
+  const selectedCount = state.repos.filter(repo => state.selected.has(repo.id)).length;
+  let failures = [];
+  discussionWarning();
+  updateAuthorWarning();
+  if (state.activeDiscussionsOnly) {
+    $('#results-summary').textContent = 'Checking discussion counts…';
+    if (!preserveExisting) $('#pr-list').replaceChildren(element('div', 'loading', 'Checking for active discussions…'));
+    const results = await checkDiscussionCounts(prs, generation, cache);
+    if (generation !== state.renderGeneration) return;
+    ({ matching: prs, failures } = partitionActiveDiscussions(prs, results));
+    if (failures.length) {
+      const reason = failures[0] instanceof Error ? failures[0].message : String(failures[0]);
+      discussionWarning(`Could not check discussions for ${failures.length} ${failures.length === 1 ? 'pull request' : 'pull requests'}; excluded from this filter. ${reason} Refresh to retry.`);
+    }
+  }
+  $('#results-summary').textContent = `${prs.length} active ${prs.length === 1 ? 'pull request' : 'pull requests'} across ${selectedCount} ${selectedCount === 1 ? 'repository' : 'repositories'}.`;
+  const groups = groupPullRequests(prs, state.sortOrder);
+  const nodes = renderPullRequests(groups, failures.length > 0);
+  return loadDiscussionCounts([...groups.published, ...groups.drafts], nodes, generation, cache);
+}
+
+document.querySelectorAll('input[name="author"]').forEach(input => {
+  input.addEventListener('change', () => {
+    if (!input.checked) return;
+    state.authorFilter = input.value;
+    renderCurrentPullRequests();
+  });
+});
+
+$('#active-discussions-only').addEventListener('change', event => {
+  state.activeDiscussionsOnly = event.currentTarget.checked;
+  renderCurrentPullRequests();
+});
+
+state.sortOrder = store.get('prdesk.prSort', 'oldest') === 'newest' ? 'newest' : 'oldest';
+$('#pr-sort').value = state.sortOrder;
+$('#pr-sort').addEventListener('change', event => {
+  state.sortOrder = event.currentTarget.value;
+  store.set('prdesk.prSort', state.sortOrder);
+  renderCurrentPullRequests();
+});
+
+async function loadPullRequests({ automatic = false } = {}) {
+  const generation = ++state.generation;
+  const selected = state.repos.filter(repo => state.selected.has(repo.id));
+  $('#refresh').disabled = !selected.length;
+  if (!selected.length) {
+    state.prs = null;
+    ++state.renderGeneration;
+    discussionWarning();
+    updateAuthorWarning();
+    autoRefresh.stop();
+    updateCountdown();
+    $('#results-summary').textContent = 'Select repositories to see their open pull requests.';
+    $('#pr-list').replaceChildren(empty('Nothing to review yet', 'Choose repositories on the left to build your view.'));
+    return;
+  }
+  autoRefresh.start();
+  updateCountdown();
+  message('');
+  if (!automatic) {
+    state.prs = null;
+    ++state.renderGeneration;
+    discussionWarning();
+    updateAuthorWarning();
+  }
+  $('#results-summary').textContent = `${automatic ? 'Refreshing' : 'Loading'} ${selected.length} ${selected.length === 1 ? 'repository' : 'repositories'}…`;
+  if (!automatic) $('#pr-list').replaceChildren(element('div', 'loading', 'Loading pull requests…'));
+  const results = await Promise.allSettled(selected.map(repo => {
+    const query = params();
+    query.set('repository', repo.id);
+    return request(`/api/pull-requests?${query}`);
+  }));
+  if (generation !== state.generation) return;
+  const failed = results.flatMap((result, index) => result.status === 'rejected' ? [`${selected[index].name}: ${result.reason.message}`] : []);
+  const prs = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+  if (failed.length) message(`Could not load ${failed.join('; ')}`);
+  if (failed.length === selected.length) {
+    if (automatic) $('#results-summary').textContent = 'Automatic refresh failed; showing previous results.';
+    else {
+      $('#results-summary').textContent = 'Unable to load pull requests.';
+      $('#pr-list').replaceChildren(empty('Unable to load pull requests', 'Check the error above and try again.'));
+    }
+  }
+  else {
+    state.prs = prs;
+    state.discussionCache = new Map();
+    await renderCurrentPullRequests({ preserveExisting: automatic });
+  }
+}
+
+async function updateSession() {
+  let session = await request('/api/session');
+  if (!session.signedIn) session = await request('/api/restore', { method: 'POST' });
+  if (session.signedIn) {
+    if (!session.organization || !session.project) throw new Error('The saved connection is missing its organization or project.');
+    state.organization = session.organization;
+    state.project = session.project;
+    store.set('prdesk.organization', state.organization);
+    store.set('prdesk.project', state.project);
+  }
+  $('#login-section').hidden = session.signedIn;
+  $('#workspace').hidden = !session.signedIn;
+  $('#logout').hidden = !session.signedIn;
+  $('#reload-repositories').hidden = !session.signedIn;
+  if (session.signedIn) await loadRepositories();
+}
+
+$('#login-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button');
+  const organization = form.elements.organization.value.trim();
+  const project = form.elements.project.value.trim();
+  button.disabled = true;
+  message('');
+  try {
+    await request('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ organization, project, token: form.elements.token.value }) });
+    store.set('prdesk.organization', organization); store.set('prdesk.project', project);
+    await updateSession();
+  } catch (error) { message(error.message); }
+  finally { form.elements.token.value = ''; button.disabled = false; }
+});
+
+async function loadRepositories() {
+  const button = $('#reload-repositories');
+  const previousPrs = state.prs;
+  const previousDiscussionWarning = $('#discussion-warning').textContent;
+  autoRefresh.stop();
+  updateCountdown();
+  ++state.generation;
+  ++state.renderGeneration;
+  state.prs = null;
+  discussionWarning();
+  updateAuthorWarning();
+  const selected = state.repos.length
+    ? new Set(state.selected)
+    : loadSelection(store, state.organization, state.project);
+  const hasRepositories = state.repos.length > 0;
+  if (!hasRepositories) {
+    $('#repo-list').replaceChildren(element('p', 'placeholder', 'Loading repositories…'));
+    $('#pr-list').replaceChildren(element('div', 'loading', 'Loading repositories…'));
+    $('#results-summary').textContent = 'Loading repositories…';
+  }
+  button.disabled = true;
+  message('');
+  try {
+    state.repos = await request(`/api/repositories?${params()}`, { method: 'POST' });
+    state.repos.sort((a, b) => a.name.localeCompare(b.name));
+    state.selected = selected;
+    $('#repo-search').disabled = false;
+    renderRepositories();
+    const identity = loadIdentity();
+    await loadPullRequests();
+    await identity;
+  } catch (error) {
+    message(error.message);
+    if (hasRepositories) {
+      state.prs = previousPrs;
+      discussionWarning(previousDiscussionWarning);
+    }
+    updateAuthorWarning();
+    if (hasRepositories && state.repos.some(repo => state.selected.has(repo.id))) { autoRefresh.start(); updateCountdown(); }
+    if (!hasRepositories) {
+      $('#repo-list').replaceChildren(element('p', 'placeholder', 'Repositories could not be loaded.'));
+      $('#results-summary').textContent = 'Reload repositories to continue.';
+      $('#pr-list').replaceChildren(empty('Unable to load repositories', 'Check the error above and try again.'));
+    }
+  } finally { button.disabled = false; }
+}
+
+$('#reload-repositories').addEventListener('click', loadRepositories);
+$('#refresh').addEventListener('click', () => loadPullRequests());
+$('#logout').addEventListener('click', async () => {
+  try { await request('/api/logout', { method: 'POST' }); autoRefresh.stop(); location.reload(); } catch (error) { message(error.message); }
+});
+
+async function initialize() {
+  $('#login-form').elements.organization.value = store.get('prdesk.organization');
+  $('#login-form').elements.project.value = store.get('prdesk.project');
+  try {
+    await updateSession();
+  } catch (error) { $('#login-section').hidden = false; message(`Could not restore the saved connection: ${error.message} Connect again.`); }
+}
+initialize();

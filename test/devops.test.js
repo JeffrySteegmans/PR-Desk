@@ -1,0 +1,288 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { basicAuthorization, countDiscussionThreads, listPullRequests, validOrganization } from '../src/devops.js';
+import { createConnectionStore } from '../src/connection-store.js';
+import { loadSelection, saveSelection, orderRepositories, filterRepositories } from '../public/preferences.js';
+import { createAutoRefresh } from '../public/auto-refresh.js';
+import { groupPullRequests, filterPullRequests, partitionActiveDiscussions } from '../public/pull-requests.js';
+import { createHandler } from '../server.js';
+
+test('fetches all pages of active pull requests', async () => {
+  const requests = [];
+  const result = await listPullRequests('https://dev.azure.com/org/project', 'repo', async url => {
+    requests.push(url);
+    return requests.length === 1 ? Array.from({ length: 100 }, (_, id) => ({ id })) : [{ id: 100 }];
+  });
+  assert.equal(result.length, 101);
+  assert.match(requests[0], /searchCriteria.status=active/);
+  assert.match(requests[1], /\$skip=100/);
+});
+
+test('rejects organization names that could change the request host or path', () => {
+  assert.equal(validOrganization('my-org'), true);
+  assert.equal(validOrganization('evil.com/path'), false);
+  assert.equal(validOrganization('../other'), false);
+});
+
+test('encodes a PAT as Azure DevOps Basic authentication with an empty username', () => {
+  assert.equal(basicAuthorization('sample-token'), `Basic ${Buffer.from(':sample-token').toString('base64')}`);
+});
+
+test('counts discussions once by status and excludes deleted or system-only activity', () => {
+  const text = { commentType: 'text' };
+  const threads = [
+    { status: 'active', comments: [text, text, { commentType: 'system' }] },
+    { status: 'pending', comments: [text] },
+    { status: 'fixed', comments: [text] },
+    { status: 'wontFix', comments: [text] },
+    { status: 'closed', comments: [text] },
+    { status: 5, comments: [text] },
+    { status: 'unrecognized', comments: [text] },
+    { status: 'active', isDeleted: true, comments: [text] },
+    { status: 'active', comments: [{ commentType: 'system' }] },
+    { status: 'active', comments: [{ ...text, isDeleted: true }] }
+  ];
+  assert.deepEqual(countDiscussionThreads(threads), {
+    active: 1, pending: 1, resolved: 1, wontFix: 1, closed: 1, byDesign: 1, unknown: 1
+  });
+  assert.throws(() => countDiscussionThreads([{ status: 'active' }]), /without its comments/);
+});
+
+test('Windows encryption persists, replaces and removes a connection', { skip: process.platform !== 'win32' }, async () => {
+  const path = fileURLToPath(new URL(`./connection-${randomBytes(8).toString('hex')}.dat`, import.meta.url));
+  const store = createConnectionStore(path);
+  const sample = { token: 'synthetic-token', project: 'project', organization: 'org' };
+  try {
+    await store.save(sample);
+    const encrypted = await readFile(path, 'utf8');
+    assert.equal(encrypted.includes('synthetic-token'), false);
+    assert.deepEqual(await createConnectionStore(path).load(), sample);
+    await store.save({ ...sample, project: 'other' });
+    assert.deepEqual(await store.load(), { ...sample, project: 'other' });
+  } finally { await store.clear(); }
+  assert.equal(await store.load(), null);
+});
+
+test('repository selections persist independently for each project', () => {
+  const values = new Map();
+  const store = { get: (key, fallback) => values.get(key) ?? fallback, set: (key, value) => values.set(key, value) };
+  saveSelection(store, 'org', 'first', new Set(['one', 'two']));
+  saveSelection(store, 'org', 'second', new Set(['three']));
+  assert.deepEqual([...loadSelection(store, 'org', 'first')], ['one', 'two']);
+  assert.deepEqual([...loadSelection(store, 'org', 'second')], ['three']);
+  assert.deepEqual([...loadSelection(store, 'org', 'missing')], []);
+});
+
+test('selected repositories appear first and retain their alphabetical order', () => {
+  const repos = [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }, { id: 'c', name: 'Charlie' }, { id: 'd', name: 'Delta' }];
+  const ids = selection => orderRepositories(repos, new Set(selection)).map(repo => repo.id);
+  assert.deepEqual(ids(['b', 'd']), ['b', 'd', 'a', 'c']);
+  assert.deepEqual(ids(['c']), ['c', 'a', 'b', 'd']);
+  assert.deepEqual(ids([]), ['a', 'b', 'c', 'd']);
+  assert.deepEqual(repos.map(repo => repo.id), ['a', 'b', 'c', 'd']);
+});
+
+test('repository search filters names case-insensitively without changing selection order', () => {
+  const repos = [{ id: 'a', name: 'Alpha' }, { id: 'b', name: 'Beta' }, { id: 'c', name: 'Alphabet' }];
+  const selected = new Set(['c']);
+  const ordered = orderRepositories(repos, selected);
+  assert.deepEqual(filterRepositories(ordered, '  ALP  ').map(repo => repo.id), ['c', 'a']);
+  assert.deepEqual(filterRepositories(ordered, 'missing'), []);
+  assert.deepEqual(filterRepositories(ordered, '').map(repo => repo.id), ['c', 'a', 'b']);
+  assert.deepEqual([...selected], ['c']);
+});
+
+test('pull requests are grouped and sorted by creation time in either direction', () => {
+  const prs = [
+    { id: 1, draft: true, created: '2026-03-01T10:00:00Z' },
+    { id: 2, draft: false, created: '2026-04-01T10:00:00Z' },
+    { id: 3, draft: true, created: '2026-01-01T10:00:00Z' },
+    { id: 4, draft: false, created: '2026-02-01T10:00:00Z' },
+    { id: 5, draft: false, created: null },
+    { id: 6, draft: true, created: 'invalid' }
+  ];
+  const groups = groupPullRequests(prs);
+  assert.deepEqual(groups.published.map(pr => pr.id), [4, 2, 5]);
+  assert.deepEqual(groups.drafts.map(pr => pr.id), [3, 1, 6]);
+  const newest = groupPullRequests(prs, 'newest');
+  assert.deepEqual(newest.published.map(pr => pr.id), [2, 4, 5]);
+  assert.deepEqual(newest.drafts.map(pr => pr.id), [1, 3, 6]);
+  assert.deepEqual(prs.map(pr => pr.id), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(groupPullRequests([]), { published: [], drafts: [] });
+});
+
+test('author filters use identity IDs and exclude unknown authors', () => {
+  const prs = [
+    { id: 1, authorId: 'ABC', author: 'Same name' },
+    { id: 2, authorId: 'different', author: 'Same name' },
+    { id: 3, authorId: null }
+  ];
+  assert.deepEqual(filterPullRequests(prs, 'all', null).map(pr => pr.id), [1, 2, 3]);
+  assert.deepEqual(filterPullRequests(prs, 'mine', 'abc').map(pr => pr.id), [1]);
+  assert.deepEqual(filterPullRequests(prs, 'others', 'abc').map(pr => pr.id), [2]);
+  assert.throws(() => filterPullRequests(prs, 'mine', null), /authenticated user/);
+});
+
+test('active discussion filtering keeps matches and reports unavailable counts', () => {
+  const prs = [{ id: 1 }, { id: 2 }, { id: 3 }];
+  const failure = new Error('offline');
+  const result = partitionActiveDiscussions(prs, [
+    { status: 'fulfilled', value: { active: 2 } },
+    { status: 'fulfilled', value: { active: 0 } },
+    { status: 'rejected', reason: failure }
+  ]);
+  assert.deepEqual(result.matching, [prs[0]]);
+  assert.deepEqual(result.failures, [failure]);
+});
+
+test('auto-refresh runs every five minutes without overlapping and stops when disabled', async () => {
+  const jobs = new Map();
+  let next = 0;
+  let time = 0;
+  const clock = {
+    performance: { now: () => time },
+    setTimeout(callback, delay) { const id = ++next; jobs.set(id, { callback, delay }); return id; },
+    clearTimeout(id) { jobs.delete(id); }
+  };
+  let calls = 0;
+  let finish;
+  const errors = [];
+  const timer = createAutoRefresh(() => { calls++; return new Promise(resolve => { finish = resolve; }); }, error => errors.push(error), clock);
+  timer.start();
+  timer.start();
+  assert.equal(jobs.size, 1);
+  const job = [...jobs.values()][0];
+  assert.equal(job.delay, 300000);
+  assert.equal(timer.remaining(), 300000);
+  time += 150000;
+  assert.equal(timer.remaining(), 150000);
+  time += 160000;
+  assert.equal(timer.remaining(), 0);
+  jobs.clear();
+  const running = job.callback();
+  assert.equal(timer.remaining(), 300000);
+  assert.equal(timer.isRunning(), true);
+  const overlapping = [...jobs.values()][0];
+  time += 300000;
+  jobs.clear();
+  await overlapping.callback();
+  assert.equal(calls, 1);
+  finish();
+  await running;
+  assert.equal(timer.isRunning(), false);
+  const nextJob = [...jobs.values()][0];
+  time += 300000;
+  jobs.clear();
+  const second = nextJob.callback();
+  assert.equal(calls, 2);
+  finish();
+  await second;
+  timer.stop();
+  assert.equal(jobs.size, 0);
+  assert.equal(timer.remaining(), null);
+  assert.deepEqual(errors, []);
+});
+
+test('auto-refresh reports failures and continues running', async () => {
+  let callback;
+  const clock = { setTimeout(fn) { callback = fn; return 1; }, clearTimeout() {} };
+  const errors = [];
+  let attempts = 0;
+  const timer = createAutoRefresh(async () => { attempts++; throw new Error('offline'); }, error => errors.push(error.message), clock);
+  timer.start();
+  await callback();
+  await callback();
+  assert.equal(attempts, 2);
+  assert.deepEqual(errors, ['offline', 'offline']);
+});
+
+test('saves, restores and removes a validated connection', async () => {
+  const calls = [];
+  let saved = null;
+  let identityAvailable = true;
+  const store = {
+    async save(connection) { saved = { ...connection }; },
+    async load() { return saved; },
+    async clear() { saved = null; }
+  };
+  const server = http.createServer(createHandler(async (url, token) => {
+    calls.push({ url, token });
+    if (token !== 'valid-test-token') throw new Error('Azure DevOps returned 401.');
+    if (url.includes('/threads?')) return [{ status: 'fixed', comments: [{ commentType: 'text' }, { commentType: 'text' }] }];
+    if (url.includes('/pullrequests?')) return [
+      { pullRequestId: 1, title: 'Mine', createdBy: { id: 'test-identity-id', displayName: 'Me' } },
+      { pullRequestId: 2, title: 'Unknown' }
+    ];
+    return [{ id: 'repository-id', name: 'Repository' }];
+  }, store, async (url, token) => {
+    calls.push({ url, token });
+    if (!identityAvailable) throw new Error('Identity unavailable.');
+    return 'test-identity-id';
+  }));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const call = (path, method, data, cookie) => new Promise((resolve, reject) => {
+    const request = http.request({
+      host: '127.0.0.1', port, path, method,
+      headers: { Host: 'localhost:4177', Origin: 'http://localhost:4177', ...(cookie ? { Cookie: cookie } : {}), 'Content-Type': 'application/json' }
+    }, response => {
+      let body = '';
+      response.on('data', chunk => body += chunk);
+      response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, body: JSON.parse(body) }));
+    });
+    request.on('error', reject);
+    request.end(data === undefined ? undefined : JSON.stringify(data));
+  });
+  try {
+    const invalid = await call('/api/login', 'POST', { organization: 'org', project: 'project', token: 'wrong' });
+    assert.equal(invalid.status, 500);
+    assert.equal(invalid.headers['set-cookie'], undefined);
+    const login = await call('/api/login', 'POST', { organization: 'org', project: 'project', token: 'valid-test-token' });
+    assert.equal(login.status, 200);
+    assert.deepEqual(login.body, { signedIn: true });
+    assert.equal(JSON.stringify(login.body).includes('valid-test-token'), false);
+    assert.deepEqual(saved, { organization: 'org', project: 'project', token: 'valid-test-token' });
+    assert.match(calls[1].url, /^https:\/\/dev\.azure\.com\/org\/project\/_apis\/git\/repositories/);
+    const cookie = login.headers['set-cookie'][0].split(';')[0];
+    assert.deepEqual((await call('/api/session', 'GET', undefined, cookie)).body, { signedIn: true, organization: 'org', project: 'project' });
+    assert.equal((await call('/api/identity', 'GET')).status, 401);
+    assert.deepEqual((await call('/api/identity', 'GET', undefined, cookie)).body, { id: 'test-identity-id' });
+    assert.match(calls.at(-1).url, /^https:\/\/dev\.azure\.com\/org\/_apis\/connectionData\?/);
+    identityAvailable = false;
+    assert.equal((await call('/api/identity', 'GET', undefined, cookie)).status, 500);
+    identityAvailable = true;
+    const validSaved = saved;
+    saved = { ...saved, token: 'expired-test-token' };
+    const failedRestore = await call('/api/restore', 'POST');
+    assert.equal(failedRestore.status, 500);
+    assert.equal(failedRestore.headers['set-cookie'], undefined);
+    saved = validSaved;
+    const restored = await call('/api/restore', 'POST');
+    assert.deepEqual(restored.body, { signedIn: true, organization: 'org', project: 'project' });
+    assert.equal(JSON.stringify(restored.body).includes('valid-test-token'), false);
+    const restoredCookie = restored.headers['set-cookie'][0].split(';')[0];
+    const otherProject = await call('/api/repositories?organization=org&project=other', 'POST', undefined, restoredCookie);
+    assert.equal(otherProject.status, 200);
+    assert.equal(saved.project, 'other');
+    const repo = '12345678-1234-1234-1234-123456789abc';
+    const pullRequests = await call(`/api/pull-requests?organization=org&project=project&repository=${repo}`, 'GET', undefined, cookie);
+    assert.equal(pullRequests.status, 200);
+    assert.deepEqual(pullRequests.body.map(pr => pr.authorId), ['test-identity-id', null]);
+    const counts = await call(`/api/discussion-counts?organization=org&project=project&repository=${repo}&pullRequest=42`, 'GET', undefined, cookie);
+    assert.equal(counts.status, 200);
+    assert.equal(counts.body.resolved, 1);
+    assert.match(calls.at(-1).url, /\/pullRequests\/42\/threads\?api-version=7\.1$/);
+    assert.equal((await call(`/api/discussion-counts?organization=org&project=project&repository=${repo}&pullRequest=abc`, 'GET', undefined, cookie)).status, 400);
+    await call('/api/logout', 'POST', undefined, cookie);
+    assert.equal(saved, null);
+    assert.equal((await call('/api/session', 'GET', undefined, cookie)).body.signedIn, false);
+    assert.equal((await call('/api/repositories?organization=org&project=project', 'POST', undefined, cookie)).status, 401);
+    assert.deepEqual((await call('/api/restore', 'POST')).body, { signedIn: false });
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
