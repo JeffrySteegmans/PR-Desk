@@ -1,6 +1,6 @@
 import { loadSelection, saveSelection, orderRepositories, filterRepositories } from './preferences.js';
 import { createAutoRefresh, REFRESH_INTERVAL_MS } from './auto-refresh.js';
-import { groupPullRequests, isPossiblyApprovable, filterPullRequests, partitionActiveDiscussions } from './pull-requests.js';
+import { groupPullRequests, hasActiveDiscussionByAuthor, isPossiblyApprovable, filterPullRequests, partitionActiveDiscussions } from './pull-requests.js';
 
 const $ = selector => document.querySelector(selector);
 let storageWarning = '';
@@ -235,17 +235,28 @@ async function loadDiscussionCounts(prs, nodes, generation, cache, rows) {
   await Promise.all(Array.from({ length: Math.min(5, prs.length) }, () => worker()));
   if (generation !== state.renderGeneration || state.prView !== 'active') return;
 
-  const possiblyApprovable = new Set();
+  const reviewPriority = new Map();
   prs.forEach((pr, index) => {
-    if (pr.draft || !countsByIndex[index] || !isPossiblyApprovable(countsByIndex[index])) return;
-    possiblyApprovable.add(pr);
+    const counts = countsByIndex[index];
+    if (!counts || pr.draft) return;
     const row = nodes[index].closest('.pr-row');
-    row.classList.add('possibly-approvable');
-    const badge = element('span', 'approval-ready', 'Possibly approvable');
+    let badge;
+    if (isPossiblyApprovable(counts)) {
+      reviewPriority.set(pr, 2);
+      row.classList.add('possibly-approvable');
+      badge = element('span', 'approval-ready', 'Possibly approvable');
+    } else if (hasActiveDiscussionByAuthor(pr, counts, state.identityId)) {
+      reviewPriority.set(pr, 1);
+      row.classList.add('your-active-discussions');
+      const discussions = `${counts.active} active ${counts.active === 1 ? 'discussion' : 'discussions'}`;
+      badge = element('span', 'your-active-badge', `Your PR · ${discussions}`);
+    } else {
+      return;
+    }
     badge.setAttribute('role', 'status');
     row.append(badge);
   });
-  const ordered = groupPullRequests(prs, state.sortOrder, 'created', possiblyApprovable);
+  const ordered = groupPullRequests(prs, state.sortOrder, 'created', reviewPriority);
   const publishedSection = $('#pr-group-published')?.closest('.pr-group');
   if (publishedSection) {
     for (const pr of ordered.published) publishedSection.append(rows.get(pr));
