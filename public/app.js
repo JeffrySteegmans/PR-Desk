@@ -1,6 +1,7 @@
 import { loadSelection, saveSelection, orderRepositories, filterRepositories } from './preferences.js';
 import { createAutoRefresh, REFRESH_INTERVAL_MS } from './auto-refresh.js';
 import { groupPullRequests, hasActiveDiscussionByAuthor, isPossiblyApprovable, filterPullRequests, partitionActiveDiscussions } from './pull-requests.js';
+import { createNotificationTracker } from './notifications.js';
 
 const $ = selector => document.querySelector(selector);
 let storageWarning = '';
@@ -20,11 +21,48 @@ const state = {
   sortOrder: 'oldest', prView: 'active', activeDiscussionsOnly: false, discussionCache: new Map()
 };
 const notice = $('#notice');
+const notificationTracker = createNotificationTracker();
+let notificationsEnabled = store.get('prdesk.notifications') === 'on';
+let notificationWarning = '';
 
 function message(text) {
   notice.textContent = [text, storageWarning].filter(Boolean).join(' ');
   notice.hidden = !notice.textContent;
 }
+
+function updateNotificationControl() {
+  const button = $('#notification-toggle');
+  const status = $('#notification-status');
+  const supported = 'Notification' in window;
+  button.disabled = !supported || Notification.permission === 'denied';
+  button.setAttribute('aria-pressed', String(notificationsEnabled && supported && Notification.permission === 'granted'));
+  button.textContent = notificationsEnabled && supported && Notification.permission === 'granted'
+    ? 'Disable notifications' : 'Enable notifications';
+  status.textContent = !supported ? 'Notifications are not supported by this browser.' :
+    Notification.permission === 'denied' ? 'Notifications are blocked in browser settings.' : notificationWarning;
+  status.hidden = !status.textContent;
+}
+
+$('#notification-toggle').addEventListener('click', async () => {
+  if (notificationsEnabled && Notification.permission === 'granted') {
+    notificationsEnabled = false;
+    store.set('prdesk.notifications', 'off');
+    notificationTracker.reset();
+    notificationWarning = '';
+  } else {
+    try {
+      const permission = await Notification.requestPermission();
+      notificationsEnabled = permission === 'granted';
+      store.set('prdesk.notifications', notificationsEnabled ? 'on' : 'off');
+      if (notificationsEnabled) await loadPullRequests();
+      else if (permission === 'default') message('Notification permission was not granted.');
+    } catch (error) {
+      message(`Could not enable notifications: ${error.message}`);
+    }
+  }
+  updateNotificationControl();
+});
+updateNotificationControl();
 
 const themeToggle = $('#theme-toggle');
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
@@ -32,7 +70,7 @@ let savedTheme = store.get('prdesk.theme');
 if (savedTheme !== 'dark' && savedTheme !== 'light') savedTheme = '';
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
-  themeToggle.setAttribute('aria-pressed', String(theme === 'dark'));
+  themeToggle.textContent = theme === 'dark' ? 'Light mode' : 'Dark mode';
 }
 applyTheme(savedTheme || (systemTheme.matches ? 'dark' : 'light'));
 systemTheme.addEventListener('change', event => {
@@ -365,6 +403,47 @@ async function renderCurrentPullRequests({ preserveExisting = false } = {}) {
   return loadDiscussionCounts([...groups.published, ...groups.drafts], rendered.countNodes, generation, cache, rendered.rows);
 }
 
+async function monitorPullRequests(selected, results, generation, automatic, cache) {
+  notificationTracker.retain(new Set(selected.map(repo => repo.id)));
+  if (!notificationsEnabled || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const countsByRepository = new Map();
+  const prs = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
+  let next = 0;
+  let failedCounts = 0;
+  async function worker() {
+    while (generation === state.generation && next < prs.length) {
+      const pr = prs[next++];
+      try {
+        const counts = await discussionCounts(pr, cache);
+        if (!countsByRepository.has(pr.repositoryId)) countsByRepository.set(pr.repositoryId, new Map());
+        countsByRepository.get(pr.repositoryId).set(pr.id, counts);
+      } catch {
+        failedCounts++;
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(5, prs.length) }, () => worker()));
+  if (generation !== state.generation || !notificationsEnabled || Notification.permission !== 'granted') return;
+  const failedRepos = results.filter(result => result.status === 'rejected').length;
+  notificationWarning = failedRepos || failedCounts
+    ? 'Some notification checks failed; the next refresh will retry.' : '';
+  updateNotificationControl();
+  results.forEach((result, index) => {
+    if (result.status !== 'fulfilled') return;
+    const repo = selected[index];
+    const events = notificationTracker.update(repo.id, result.value, countsByRepository.get(repo.id) ?? new Map(), state.identityId, automatic);
+    for (const { pr, reason } of events) {
+      try {
+        const notification = new Notification(reason, { body: `${pr.repository} #${pr.id}: ${pr.title}` });
+        notification.onclick = () => { window.focus(); notification.close(); };
+      } catch (error) {
+        notificationWarning = `Could not show a notification: ${error.message}`;
+        updateNotificationControl();
+      }
+    }
+  });
+}
+
 document.querySelectorAll('input[name="author"]').forEach(input => {
   input.addEventListener('change', () => {
     if (!input.checked) return;
@@ -400,6 +479,7 @@ $('#results-title').textContent = state.prView === 'active' ? 'Active pull reque
 async function loadPullRequests({ automatic = false } = {}) {
   const generation = ++state.generation;
   const selected = state.repos.filter(repo => state.selected.has(repo.id));
+  notificationTracker.retain(new Set(selected.map(repo => repo.id)));
   $('#refresh').disabled = !selected.length;
   if (!selected.length) {
     state.prs = null;
@@ -430,6 +510,7 @@ async function loadPullRequests({ automatic = false } = {}) {
     return request(`/api/pull-requests?${query}`);
   }));
   if (generation !== state.generation) return;
+  const view = state.prView;
   const failed = results.flatMap((result, index) => result.status === 'rejected' ? [`${selected[index].name}: ${result.reason.message}`] : []);
   const prs = results.flatMap(result => result.status === 'fulfilled' ? result.value : []);
   if (failed.length) message(`Could not load ${failed.join('; ')}`);
@@ -444,6 +525,18 @@ async function loadPullRequests({ automatic = false } = {}) {
     state.prs = prs;
     state.discussionCache = new Map();
     await renderCurrentPullRequests({ preserveExisting: automatic });
+  }
+  if (generation !== state.generation) return;
+  if (notificationsEnabled && 'Notification' in window && Notification.permission === 'granted') {
+    const activeResults = view === 'active' ? results : await Promise.allSettled(selected.map(repo => {
+      const query = params();
+      query.set('repository', repo.id);
+      query.set('view', 'active');
+      return request(`/api/pull-requests?${query}`);
+    }));
+    if (generation !== state.generation) return;
+    await monitorPullRequests(selected, activeResults, generation, automatic,
+      view === 'active' ? state.discussionCache : new Map());
   }
 }
 
@@ -460,6 +553,7 @@ async function updateSession() {
   $('#login-section').hidden = session.signedIn;
   $('#workspace').hidden = !session.signedIn;
   $('#logout').hidden = !session.signedIn;
+  $('#notification-toggle').hidden = !session.signedIn;
   $('#reload-repositories').hidden = !session.signedIn;
   if (session.signedIn) await loadRepositories();
 }
@@ -509,9 +603,8 @@ async function loadRepositories() {
     state.selected = selected;
     $('#repo-search').disabled = false;
     renderRepositories();
-    const identity = loadIdentity();
+    await loadIdentity();
     await loadPullRequests();
-    await identity;
   } catch (error) {
     message(error.message);
     if (hasRepositories) {

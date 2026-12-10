@@ -79,7 +79,7 @@ input::placeholder { color: var(--base01); }
 #reload-repositories:hover:not(:disabled) { background: var(--surface-inset); }
 .button.subtle { color: var(--base3); background: transparent; border-color: var(--base0); }
 .button.subtle:hover { background: var(--base02); }
-.theme-toggle[aria-pressed="true"] { color: var(--cyan); border-color: var(--cyan); }
+[data-theme="dark"] .theme-toggle { color: var(--cyan); border-color: var(--cyan); }
 .form-action { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .form-action span { color: var(--text); font-size: 12px; }
 .form-action button span { color: inherit; font-size: inherit; margin-left: 8px; }
@@ -217,7 +217,8 @@ footer span { padding: 0 4px; }
 [data-theme="dark"] .empty-mark { color: var(--text); border-color: var(--success); }
 @media (max-width: 700px) {
   main { width: calc(100% - 32px); padding-top: 28px; }
-  .topbar { padding: 0 16px; }
+  .topbar { height: auto; min-height: 64px; padding: 10px 16px; gap: 10px; flex-wrap: wrap; }
+  .top-right { flex-wrap: wrap; gap: 8px; }
   .top-right #account { display: none; }
   .heading { align-items: flex-start; flex-direction: column; }
   .setup, .workspace-grid { grid-template-columns: 1fr; }

@@ -8,6 +8,7 @@ import { basicAuthorization, countDiscussionThreads, listPullRequests, validOrga
 import { createConnectionStore } from '../src/connection-store.js';
 import { loadSelection, saveSelection, orderRepositories, filterRepositories } from '../public/preferences.js';
 import { createAutoRefresh } from '../public/auto-refresh.js';
+import { createNotificationTracker } from '../public/notifications.js';
 import { groupPullRequests, hasActiveDiscussionByAuthor, isPossiblyApprovable, filterPullRequests, partitionActiveDiscussions } from '../public/pull-requests.js';
 import { createHandler } from '../server.js';
 
@@ -159,6 +160,42 @@ test('active discussions are highlighted only on published PRs owned by the curr
   assert.equal(hasActiveDiscussionByAuthor({ authorId: 'USER-1', draft: true }, counts, 'user-1'), false);
   assert.equal(hasActiveDiscussionByAuthor({ authorId: 'USER-1', draft: false }, { active: 0 }, 'user-1'), false);
   assert.equal(hasActiveDiscussionByAuthor({ authorId: 'USER-1', draft: false }, counts, null), false);
+});
+
+test('notification tracker reports new PRs and newly highlighted PRs only after the baseline', () => {
+  const tracker = createNotificationTracker();
+  const own = { id: 1, authorId: 'me', draft: false };
+  const other = { id: 2, authorId: 'other', draft: false };
+  const draft = { id: 3, authorId: 'me', draft: true };
+  const clear = { active: 0, pending: 0, resolved: 0, wontFix: 0, closed: 0, byDesign: 0, unknown: 0 };
+  const active = { ...clear, active: 1 };
+  const resolved = { ...clear, resolved: 1 };
+  const update = (prs, counts, notify = true) => tracker.update('repo', prs, new Map(counts), 'me', notify);
+  assert.deepEqual(update([own, other], [[1, clear], [2, clear]]), []);
+  assert.deepEqual(update([own, other, draft], [[1, active], [2, resolved], [3, active]]).map(event => [event.pr.id, event.reason]), [
+    [1, 'Your PR has active discussions'], [2, 'Possibly approvable'], [3, 'New pull request']
+  ]);
+  assert.deepEqual(update([own, other, draft], [[1, active], [2, resolved], [3, active]]), []);
+  assert.deepEqual(update([own, other], [[1, resolved], [2, clear]], false), []);
+  assert.deepEqual(update([own, other], [[1, resolved], [2, clear]]), []);
+  assert.deepEqual(update([own, other], [[1, active], [2, clear]]).map(event => event.pr.id), [1]);
+});
+
+test('notification tracker preserves known state on failed counts and baselines newly selected repositories', () => {
+  const tracker = createNotificationTracker();
+  const pr = { id: 1, authorId: 'me', draft: false };
+  const clear = { active: 0, pending: 0, resolved: 0, wontFix: 0, closed: 0, byDesign: 0, unknown: 0 };
+  const active = { ...clear, active: 1 };
+  const update = (repo, counts) => tracker.update(repo, [pr], counts, 'me', true);
+  assert.deepEqual(update('a', new Map([[1, clear]])), []);
+  assert.deepEqual(update('a', new Map()), []);
+  assert.equal(update('a', new Map([[1, active]])).length, 1);
+  assert.deepEqual(update('b', new Map()), []);
+  assert.deepEqual(update('b', new Map([[1, active]])), []);
+  tracker.retain(new Set(['b']));
+  assert.deepEqual(update('a', new Map([[1, active]])), []);
+  tracker.reset();
+  assert.deepEqual(update('b', new Map([[1, active]])), []);
 });
 
 test('author filters use identity IDs and exclude unknown authors', () => {

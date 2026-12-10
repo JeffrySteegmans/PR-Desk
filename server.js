@@ -14,6 +14,7 @@ const files = new Map([
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/preferences.js', ['preferences.js', 'text/javascript; charset=utf-8']],
   ['/pull-requests.js', ['pull-requests.js', 'text/javascript; charset=utf-8']],
+  ['/notifications.js', ['notifications.js', 'text/javascript; charset=utf-8']],
   ['/auto-refresh.js', ['auto-refresh.js', 'text/javascript; charset=utf-8']],
   ['/style.css', ['style.css', 'text/css; charset=utf-8']]
 ]);
