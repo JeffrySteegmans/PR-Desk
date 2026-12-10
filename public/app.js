@@ -1,6 +1,6 @@
 import { loadSelection, saveSelection, orderRepositories, filterRepositories } from './preferences.js';
 import { createAutoRefresh, REFRESH_INTERVAL_MS } from './auto-refresh.js';
-import { groupPullRequests, filterPullRequests, partitionActiveDiscussions } from './pull-requests.js';
+import { groupPullRequests, isPossiblyApprovable, filterPullRequests, partitionActiveDiscussions } from './pull-requests.js';
 
 const $ = selector => document.querySelector(selector);
 let storageWarning = '';
@@ -139,9 +139,10 @@ function renderPullRequests(groups, uncertain = false, closed = false) {
           ? empty('No recently closed pull requests', 'Try the 3-day view to see a wider time window.')
           : empty('All clear', 'No active pull requests in the selected repositories.')
         : empty('No matching pull requests', 'Try adjusting the filters.'));
-    return [];
+    return { countNodes: [], rows: new Map() };
   }
   const countNodes = [];
+  const rows = new Map();
   const sections = closed
     ? [['Recently closed', groups.published]]
     : [['Published', groups.published], ['Drafts', groups.drafts]];
@@ -175,6 +176,7 @@ function renderPullRequests(groups, uncertain = false, closed = false) {
       const discussions = element('div', 'discussion-counts', 'Loading discussions…');
       discussions.setAttribute('aria-live', 'polite');
       countNodes.push(discussions);
+      rows.set(pr, row);
       content.append(title, meta, branch, discussions);
       row.append(indicator, content);
       if (pr.draft) row.append(element('span', 'draft', 'Draft'));
@@ -182,7 +184,7 @@ function renderPullRequests(groups, uncertain = false, closed = false) {
     }
     list.append(section);
   }
-  return countNodes;
+  return { countNodes, rows };
 }
 
 function discussionCounts(pr, cache) {
@@ -203,11 +205,12 @@ function discussionCounts(pr, cache) {
   return cache.get(key);
 }
 
-async function loadDiscussionCounts(prs, nodes, generation, cache) {
+async function loadDiscussionCounts(prs, nodes, generation, cache, rows) {
   const statuses = [
     ['active', 'active'], ['pending', 'pending'], ['resolved', 'resolved'],
     ['wontFix', "won't fix"], ['closed', 'closed'], ['byDesign', 'by design'], ['unknown', 'unknown']
   ];
+  const countsByIndex = new Array(prs.length);
   let next = 0;
   async function worker() {
     while (generation === state.renderGeneration && next < prs.length) {
@@ -216,6 +219,7 @@ async function loadDiscussionCounts(prs, nodes, generation, cache) {
       try {
         const counts = await discussionCounts(pr, cache);
         if (generation !== state.renderGeneration) return;
+        countsByIndex[index] = counts;
         const total = statuses.reduce((sum, [key]) => sum + counts[key], 0);
         const details = statuses.filter(([key]) => key === 'active' || counts[key] > 0)
           .map(([key, label]) => `${counts[key]} ${label}`);
@@ -229,6 +233,27 @@ async function loadDiscussionCounts(prs, nodes, generation, cache) {
     }
   }
   await Promise.all(Array.from({ length: Math.min(5, prs.length) }, () => worker()));
+  if (generation !== state.renderGeneration || state.prView !== 'active') return;
+
+  const possiblyApprovable = new Set();
+  prs.forEach((pr, index) => {
+    if (pr.draft || !countsByIndex[index] || !isPossiblyApprovable(countsByIndex[index])) return;
+    possiblyApprovable.add(pr);
+    const row = nodes[index].closest('.pr-row');
+    row.classList.add('possibly-approvable');
+    const badge = element('span', 'approval-ready', 'Possibly approvable');
+    badge.setAttribute('role', 'status');
+    row.append(badge);
+  });
+  const ordered = groupPullRequests(prs, state.sortOrder, 'created', possiblyApprovable);
+  const publishedSection = $('#pr-group-published')?.closest('.pr-group');
+  if (publishedSection) {
+    for (const pr of ordered.published) publishedSection.append(rows.get(pr));
+  }
+  const draftsSection = $('#pr-group-drafts')?.closest('.pr-group');
+  if (draftsSection) {
+    for (const pr of ordered.drafts) draftsSection.append(rows.get(pr));
+  }
 }
 
 async function checkDiscussionCounts(prs, generation, cache) {
@@ -300,8 +325,8 @@ async function renderCurrentPullRequests({ preserveExisting = false } = {}) {
   const count = `${prs.length} ${closed ? 'recently closed' : 'active'} ${prs.length === 1 ? 'pull request' : 'pull requests'}`;
   $('#results-summary').textContent = `${count} across ${selectedCount} ${selectedCount === 1 ? 'repository' : 'repositories'}.`;
   const groups = groupPullRequests(prs, state.sortOrder, closed ? 'closed' : 'created');
-  const nodes = renderPullRequests(groups, failures.length > 0, closed);
-  return loadDiscussionCounts([...groups.published, ...groups.drafts], nodes, generation, cache);
+  const rendered = renderPullRequests(groups, failures.length > 0, closed);
+  return loadDiscussionCounts([...groups.published, ...groups.drafts], rendered.countNodes, generation, cache, rendered.rows);
 }
 
 document.querySelectorAll('input[name="author"]').forEach(input => {

@@ -8,7 +8,7 @@ import { basicAuthorization, countDiscussionThreads, listPullRequests, validOrga
 import { createConnectionStore } from '../src/connection-store.js';
 import { loadSelection, saveSelection, orderRepositories, filterRepositories } from '../public/preferences.js';
 import { createAutoRefresh } from '../public/auto-refresh.js';
-import { groupPullRequests, filterPullRequests, partitionActiveDiscussions } from '../public/pull-requests.js';
+import { groupPullRequests, isPossiblyApprovable, filterPullRequests, partitionActiveDiscussions } from '../public/pull-requests.js';
 import { createHandler } from '../server.js';
 
 test('fetches all pages of active pull requests', async () => {
@@ -134,6 +134,21 @@ test('pull requests are grouped and sorted by creation time in either direction'
     { id: 8, draft: false, closed: '2026-04-01T10:00:00Z' }
   ];
   assert.deepEqual(groupPullRequests(closed, 'newest', 'closed').published.map(pr => pr.id), [7, 8]);
+});
+
+test('discussed pull requests with only resolved threads stay above the regular date sort', () => {
+  const older = { id: 1, draft: false, created: '2026-01-01T10:00:00Z' };
+  const newer = { id: 2, draft: false, created: '2026-04-01T10:00:00Z' };
+  const draft = { id: 3, draft: true, created: '2026-03-01T10:00:00Z' };
+  const readiness = new Set([older]);
+  assert.deepEqual(groupPullRequests([newer, draft, older], 'newest', 'created', readiness), {
+    published: [older, newer],
+    drafts: [draft]
+  });
+  assert.equal(isPossiblyApprovable({ active: 0, pending: 0, resolved: 1, wontFix: 0, closed: 0, byDesign: 0, unknown: 0 }), true);
+  assert.equal(isPossiblyApprovable({ active: 0, pending: 0, resolved: 0, wontFix: 0, closed: 0, byDesign: 0, unknown: 0 }), false);
+  assert.equal(isPossiblyApprovable({ active: 0, pending: 1, resolved: 1, wontFix: 0, closed: 0, byDesign: 0, unknown: 0 }), false);
+  assert.equal(isPossiblyApprovable({ active: 0, pending: 0, resolved: 1, wontFix: 0, closed: 0, byDesign: 0, unknown: 1 }), false);
 });
 
 test('author filters use identity IDs and exclude unknown authors', () => {
