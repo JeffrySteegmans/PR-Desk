@@ -9,7 +9,7 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/" aria-label="PR Desk home"><span class="brand-mark" aria-hidden="true">↗</span> PR Desk</a>
+    <a class="brand" href="/" aria-label="PR Desk home"><span class="brand-mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></span> PR Desk</a>
     <div class="top-right">
       <button id="theme-toggle" class="button subtle theme-toggle" type="button" aria-pressed="false">Dark mode</button>
       <button id="logout" class="button subtle" hidden>Disconnect</button>
@@ -20,7 +20,7 @@
       <div><h1>Pull requests</h1><p>Your repositories, in one place.</p></div>
       <div class="heading-actions">
         <span class="product-tag">AZURE DEVOPS</span>
-        <button id="reload-repositories" class="button secondary" type="button" hidden>↻ Reload repositories</button>
+        <button id="reload-repositories" class="button secondary" type="button" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11a8.1 8.1 0 0 0-14.8-4M5 3v4h4M4 13a8.1 8.1 0 0 0 14.8 4M19 21v-4h-4"/></svg>Reload repositories</button>
       </div>
     </div>
     <div id="notice" class="notice" role="alert" hidden></div>
@@ -44,7 +44,7 @@
           <div class="results-heading">
             <div><h2 id="results-title">Active pull requests</h2><p id="results-summary">Select repositories to see their open pull requests.</p></div>
             <div class="refresh-actions">
-              <button id="refresh" class="button secondary" type="button" disabled>↻ <span>Refresh</span></button>
+              <button id="refresh" class="button secondary" type="button" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11a8.1 8.1 0 0 0-14.8-4M5 3v4h4M4 13a8.1 8.1 0 0 0 14.8 4M19 21v-4h-4"/></svg><span>Refresh</span></button>
               <span class="refresh-hint">
                 <svg id="refresh-countdown" class="refresh-countdown" viewBox="0 0 20 20" role="img" aria-label="Automatic refresh paused">
                   <circle class="countdown-track" cx="10" cy="10" r="8"></circle>
@@ -78,7 +78,7 @@
           </div>
           <p id="author-warning" class="author-warning" role="status" hidden></p>
           <p id="discussion-warning" class="author-warning" role="status" hidden></p>
-          <div id="pr-list" class="pr-list"><div class="empty"><span class="empty-mark" aria-hidden="true">↗</span><strong>Nothing to review yet</strong><p>Choose repositories on the left to build your view.</p></div></div>
+          <div id="pr-list" class="pr-list"><div class="empty"><span class="empty-mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></span><strong>Nothing to review yet</strong><p>Choose repositories on the left to build your view.</p></div></div>
         </section>
       </div>
     </div>
