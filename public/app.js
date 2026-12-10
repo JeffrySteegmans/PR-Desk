@@ -83,6 +83,28 @@ function element(tag, className, text) {
   return node;
 }
 
+const iconPaths = {
+  arrowUpRight: ['M7 17 17 7', 'M8 7h9v9'],
+  arrowRight: ['M5 12h14', 'm12 5 7 7-7 7'],
+  refresh: ['M20 11a8.1 8.1 0 0 0-14.8-4M5 3v4h4', 'M4 13a8.1 8.1 0 0 0 14.8 4M19 21v-4h-4'],
+  check: ['m5 12 4 4L19 6'],
+  close: ['m18 6-12 12', 'm6 6 12 12']
+};
+
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  for (const pathData of iconPaths[name]) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', pathData);
+    svg.append(path);
+  }
+  return svg;
+}
+
 function params() { return new URLSearchParams({ organization: state.organization, project: state.project }); }
 
 function renderRepositories(focusId = null) {
@@ -124,7 +146,9 @@ $('#repo-search').addEventListener('input', () => renderRepositories());
 
 function empty(title, detail) {
   const wrapper = element('div', 'empty');
-  wrapper.append(element('span', 'empty-mark', '↗'), element('strong', '', title), element('p', '', detail));
+  const mark = element('span', 'empty-mark');
+  mark.append(icon('arrowUpRight'));
+  wrapper.append(mark, element('strong', '', title), element('p', '', detail));
   return wrapper;
 }
 
@@ -157,8 +181,8 @@ function renderPullRequests(groups, uncertain = false, closed = false) {
       const row = element('article', 'pr-row');
       const indicator = element('div', closed
         ? `pr-icon closed-icon ${pr.status === 'abandoned' ? 'abandoned-icon' : ''}`
-        : pr.draft ? 'pr-icon draft-icon' : 'pr-icon',
-      closed ? pr.status === 'abandoned' ? '×' : '✓' : '↗');
+        : pr.draft ? 'pr-icon draft-icon' : 'pr-icon');
+      indicator.append(icon(closed ? pr.status === 'abandoned' ? 'close' : 'check' : 'arrowUpRight'));
       indicator.setAttribute('aria-hidden', 'true');
       const content = element('div', 'pr-content');
       const title = element('a', 'pr-title', pr.title);
@@ -172,7 +196,8 @@ function renderPullRequests(groups, uncertain = false, closed = false) {
       if (eventDate && !Number.isNaN(Date.parse(eventDate))) {
         meta.append(element('span', '', `${closed ? 'closed' : 'opened'} ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(eventDate))}`));
       }
-      const branch = element('div', 'branch', `${pr.source} → ${pr.target}`);
+      const branch = element('div', 'branch');
+      branch.append(document.createTextNode(`${pr.source} `), icon('arrowRight'), document.createTextNode(` ${pr.target}`));
       const discussions = element('div', 'discussion-counts', 'Loading discussions…');
       discussions.setAttribute('aria-live', 'polite');
       countNodes.push(discussions);
