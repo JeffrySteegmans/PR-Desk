@@ -55,6 +55,13 @@
             </div>
           </div>
           <div class="pr-controls">
+            <label class="sort-control" for="pr-view">Show
+              <select id="pr-view">
+                <option value="active">Active pull requests</option>
+                <option value="closed-24h">Closed in the last 24 hours</option>
+                <option value="closed-3d">Closed in the last 3 days</option>
+              </select>
+            </label>
             <fieldset class="author-filters">
               <legend>Author</legend>
               <label><input type="radio" name="author" value="all" checked><span>All</span></label>

@@ -144,11 +144,23 @@ return async function handler(req, res) {
       const base = projectBase(url.searchParams.get('organization'), url.searchParams.get('project'));
       const repository = url.searchParams.get('repository');
       if (!repository || !/^[0-9a-f-]{36}$/i.test(repository)) return reply(res, 400, { error: 'Invalid repository ID.' });
-      const prs = await listPullRequests(base, repository, (path) => get(path, session.token));
-      return reply(res, 200, prs.map(pr => ({
+      const view = url.searchParams.get('view') || 'active';
+      const windows = { 'closed-24h': 24 * 60 * 60 * 1000, 'closed-3d': 3 * 24 * 60 * 60 * 1000 };
+      if (view !== 'active' && !Object.hasOwn(windows, view)) return reply(res, 400, { error: 'Invalid pull request view.' });
+      const cutoff = view === 'active' ? null : Date.now() - windows[view];
+      const minTime = cutoff === null ? null : new Date(cutoff).toISOString();
+      const statuses = view === 'active' ? ['active'] : ['completed', 'abandoned'];
+      const prs = (await Promise.all(statuses.map(status =>
+        listPullRequests(base, repository, path => get(path, session.token), status, minTime)
+      ))).flat();
+      const recent = cutoff === null ? prs : prs.filter(pr => {
+        const closed = Date.parse(pr.closedDate);
+        return Number.isFinite(closed) && closed >= cutoff;
+      });
+      return reply(res, 200, recent.map(pr => ({
         id: pr.pullRequestId, title: pr.title, author: pr.createdBy?.displayName || 'Unknown author',
         authorId: typeof pr.createdBy?.id === 'string' && pr.createdBy.id.trim() ? pr.createdBy.id : null,
-        created: pr.creationDate, draft: !!pr.isDraft,
+        created: pr.creationDate, closed: pr.closedDate, status: String(pr.status || '').toLowerCase(), draft: !!pr.isDraft,
         source: pr.sourceRefName?.replace(/^refs\/heads\//, '') || '',
         target: pr.targetRefName?.replace(/^refs\/heads\//, '') || '',
         repository: pr.repository?.name || '',

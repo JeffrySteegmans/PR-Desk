@@ -22,6 +22,22 @@ test('fetches all pages of active pull requests', async () => {
   assert.match(requests[1], /\$skip=100/);
 });
 
+test('fetches completed and abandoned pull requests by status', async () => {
+  const requests = [];
+  const get = async url => {
+    requests.push(url);
+    return [];
+  };
+  await listPullRequests('https://dev.azure.com/org/project', 'repo', get, 'completed');
+  await listPullRequests('https://dev.azure.com/org/project', 'repo', get, 'abandoned');
+  assert.match(requests[0], /searchCriteria.status=completed/);
+  assert.match(requests[1], /searchCriteria.status=abandoned/);
+  await assert.rejects(listPullRequests('https://dev.azure.com/org/project', 'repo', get, 'all'), /Unsupported pull request status/);
+  await listPullRequests('https://dev.azure.com/org/project', 'repo', get, 'completed', '2026-04-01T10:00:00.000Z');
+  assert.match(requests[2], /searchCriteria.queryTimeRangeType=closed/);
+  assert.match(requests[2], /searchCriteria.minTime=2026-04-01T10%3A00%3A00.000Z/);
+});
+
 test('rejects organization names that could change the request host or path', () => {
   assert.equal(validOrganization('my-org'), true);
   assert.equal(validOrganization('evil.com/path'), false);
@@ -113,6 +129,11 @@ test('pull requests are grouped and sorted by creation time in either direction'
   assert.deepEqual(newest.drafts.map(pr => pr.id), [1, 3, 6]);
   assert.deepEqual(prs.map(pr => pr.id), [1, 2, 3, 4, 5, 6]);
   assert.deepEqual(groupPullRequests([]), { published: [], drafts: [] });
+  const closed = [
+    { id: 7, draft: false, closed: '2026-04-03T10:00:00Z' },
+    { id: 8, draft: false, closed: '2026-04-01T10:00:00Z' }
+  ];
+  assert.deepEqual(groupPullRequests(closed, 'newest', 'closed').published.map(pr => pr.id), [7, 8]);
 });
 
 test('author filters use identity IDs and exclude unknown authors', () => {
@@ -202,6 +223,9 @@ test('auto-refresh reports failures and continues running', async () => {
 
 test('saves, restores and removes a validated connection', async () => {
   const calls = [];
+  const closedWithin24Hours = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
+  const closedWithinThreeDays = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+  const closedEarlier = new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString();
   let saved = null;
   let identityAvailable = true;
   const store = {
@@ -213,6 +237,13 @@ test('saves, restores and removes a validated connection', async () => {
     calls.push({ url, token });
     if (token !== 'valid-test-token') throw new Error('Azure DevOps returned 401.');
     if (url.includes('/threads?')) return [{ status: 'fixed', comments: [{ commentType: 'text' }, { commentType: 'text' }] }];
+    if (url.includes('/pullrequests?searchCriteria.status=completed')) return [
+      { pullRequestId: 3, title: 'Completed recently', status: 'completed', closedDate: closedWithin24Hours },
+      { pullRequestId: 4, title: 'Completed earlier', status: 'completed', closedDate: closedEarlier }
+    ];
+    if (url.includes('/pullrequests?searchCriteria.status=abandoned')) return [
+      { pullRequestId: 5, title: 'Abandoned recently', status: 'abandoned', closedDate: closedWithinThreeDays }
+    ];
     if (url.includes('/pullrequests?')) return [
       { pullRequestId: 1, title: 'Mine', createdBy: { id: 'test-identity-id', displayName: 'Me' } },
       { pullRequestId: 2, title: 'Unknown' }
@@ -272,6 +303,15 @@ test('saves, restores and removes a validated connection', async () => {
     const pullRequests = await call(`/api/pull-requests?organization=org&project=project&repository=${repo}`, 'GET', undefined, cookie);
     assert.equal(pullRequests.status, 200);
     assert.deepEqual(pullRequests.body.map(pr => pr.authorId), ['test-identity-id', null]);
+    const closedToday = await call(`/api/pull-requests?organization=org&project=project&repository=${repo}&view=closed-24h`, 'GET', undefined, cookie);
+    assert.deepEqual(closedToday.body.map(pr => pr.id), [3]);
+    assert.equal(closedToday.body[0].status, 'completed');
+    assert.equal(closedToday.body[0].closed, closedWithin24Hours);
+    assert.ok(calls.some(({ url }) => url.includes('searchCriteria.queryTimeRangeType=closed') && url.includes('searchCriteria.status=completed')));
+    const closedThreeDays = await call(`/api/pull-requests?organization=org&project=project&repository=${repo}&view=closed-3d`, 'GET', undefined, cookie);
+    assert.deepEqual(closedThreeDays.body.map(pr => pr.id), [3, 5]);
+    assert.equal(closedThreeDays.body[1].status, 'abandoned');
+    assert.equal((await call(`/api/pull-requests?organization=org&project=project&repository=${repo}&view=unknown`, 'GET', undefined, cookie)).status, 400);
     const counts = await call(`/api/discussion-counts?organization=org&project=project&repository=${repo}&pullRequest=42`, 'GET', undefined, cookie);
     assert.equal(counts.status, 200);
     assert.equal(counts.body.resolved, 1);

@@ -75,6 +75,8 @@ input::placeholder { color: #6b7e8d; }
 .pr-row:last-child { border-bottom: 0; }
 .pr-icon { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 50%; color: #176051; background: #e2f2eb; font-size: 18px; }
 .draft-icon { color: #657280; background: #eef1f3; }
+.closed-icon { color: #176051; background: #e2f2eb; }
+.abandoned-icon { color: #863a32; background: #fff0ed; }
 .pr-content { flex: 1; min-width: 0; }
 .pr-title { color: #1b3648; font-weight: 650; text-decoration: none; overflow-wrap: anywhere; line-height: 1.4; }
 .pr-title:hover { text-decoration: underline; color: #176051; }
@@ -85,6 +87,8 @@ input::placeholder { color: #6b7e8d; }
 .discussion-counts.has-active { color: #176051; font-weight: 600; }
 .discussion-counts.discussion-error { color: #863a32; }
 .draft { color: #596d7b; background: #edf2f4; border-radius: 4px; padding: 4px 7px; font-size: 11px; font-weight: 700; }
+.pr-status { color: #176051; background: #e2f2eb; border-radius: 4px; padding: 3px 6px; font-size: 11px; font-weight: 700; }
+.pr-status.abandoned { color: #863a32; background: #fff0ed; }
 .empty { display: grid; justify-items: center; text-align: center; padding: 74px 20px; color: #314b5d; }
 .empty-mark { display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid #c7dad5; border-radius: 50%; color: #357565; font-size: 24px; margin-bottom: 17px; }
 .empty p { margin-top: 7px; color: #607482; font-size: 13px; }
@@ -132,6 +136,9 @@ footer span { padding: 0 4px; }
 [data-theme="dark"] .repo-option input { accent-color: #9cdec7; }
 [data-theme="dark"] .pr-icon { color: #b4eed9; background: #254c42; }
 [data-theme="dark"] .draft-icon { color: #cedae1; background: #394954; }
+[data-theme="dark"] .closed-icon { color: #b4eed9; background: #254c42; }
+[data-theme="dark"] .abandoned-icon, [data-theme="dark"] .pr-status.abandoned { color: #ffc0b5; background: #402624; }
+[data-theme="dark"] .pr-status { color: #b4eed9; background: #254c42; }
 [data-theme="dark"] .pr-title { color: #e5f1f5; }
 [data-theme="dark"] .pr-title:hover, [data-theme="dark"] .repo-name,
 [data-theme="dark"] .discussion-counts.has-active { color: #a7e7d2; }
