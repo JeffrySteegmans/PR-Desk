@@ -8,9 +8,18 @@ export function isPossiblyApprovable(counts) {
   return total > 0 && counts.active === 0 && counts.pending === 0 && counts.unknown === 0;
 }
 
-export function groupPullRequests(prs, order = 'oldest', dateField = 'created', possiblyApprovable = new Set()) {
+export function hasActiveDiscussionByAuthor(pr, counts, identityId) {
+  return !pr.draft
+    && counts.active > 0
+    && typeof identityId === 'string'
+    && identityId.trim().length > 0
+    && typeof pr.authorId === 'string'
+    && pr.authorId.toLowerCase() === identityId.toLowerCase();
+}
+
+export function groupPullRequests(prs, order = 'oldest', dateField = 'created', reviewPriority = new Map()) {
   const compare = (a, b) => {
-    const readiness = Number(possiblyApprovable.has(b)) - Number(possiblyApprovable.has(a));
+    const readiness = (reviewPriority.get(b) ?? 0) - (reviewPriority.get(a) ?? 0);
     if (readiness !== 0) return readiness;
     const first = creationTime(a[dateField]);
     const second = creationTime(b[dateField]);
