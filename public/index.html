@@ -11,7 +11,8 @@
   <header class="topbar">
     <a class="brand" href="/" aria-label="PR Desk home"><span class="brand-mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></span> PR Desk</a>
     <div class="top-right">
-      <button id="theme-toggle" class="button subtle theme-toggle" type="button" aria-pressed="false">Dark mode</button>
+      <button id="notification-toggle" class="button subtle" type="button" aria-pressed="false" aria-describedby="notification-status" hidden>Enable notifications</button>
+      <button id="theme-toggle" class="button subtle theme-toggle" type="button">Dark mode</button>
       <button id="logout" class="button subtle" hidden>Disconnect</button>
     </div>
   </header>
@@ -76,6 +77,7 @@
               </select>
             </label>
           </div>
+          <p id="notification-status" class="author-warning" role="status" hidden></p>
           <p id="author-warning" class="author-warning" role="status" hidden></p>
           <p id="discussion-warning" class="author-warning" role="status" hidden></p>
           <div id="pr-list" class="pr-list"><div class="empty"><span class="empty-mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></span><strong>Nothing to review yet</strong><p>Choose repositories on the left to build your view.</p></div></div>
