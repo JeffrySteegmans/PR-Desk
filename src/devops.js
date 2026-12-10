@@ -23,11 +23,19 @@ export function countDiscussionThreads(threads) {
   return counts;
 }
 
-export async function listPullRequests(base, repository, get) {
+export async function listPullRequests(base, repository, get, status = 'active', minTime = null) {
+  if (!['active', 'completed', 'abandoned'].includes(status)) {
+    throw new Error('Unsupported pull request status.');
+  }
+  if (minTime !== null && (!['completed', 'abandoned'].includes(status) || !Number.isFinite(Date.parse(minTime)))) {
+    throw new Error('A valid close-time filter is required.');
+  }
   const all = [];
   const pageSize = 100;
   for (let skip = 0; ; skip += pageSize) {
-    const page = await get(`${base}/_apis/git/repositories/${encodeURIComponent(repository)}/pullrequests?searchCriteria.status=active&$top=${pageSize}&$skip=${skip}&api-version=7.1`);
+    const timeFilter = minTime === null ? '' :
+      `&searchCriteria.queryTimeRangeType=closed&searchCriteria.minTime=${encodeURIComponent(minTime)}`;
+    const page = await get(`${base}/_apis/git/repositories/${encodeURIComponent(repository)}/pullrequests?searchCriteria.status=${status}${timeFilter}&$top=${pageSize}&$skip=${skip}&api-version=7.1`);
     all.push(...page);
     if (page.length < pageSize) return all;
   }

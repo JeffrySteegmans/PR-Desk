@@ -1,12 +1,12 @@
-function creationTime(pr) {
-  const time = Date.parse(pr.created);
+function creationTime(value) {
+  const time = Date.parse(value);
   return Number.isNaN(time) ? Infinity : time;
 }
 
-export function groupPullRequests(prs, order = 'oldest') {
+export function groupPullRequests(prs, order = 'oldest', dateField = 'created') {
   const compare = (a, b) => {
-    const first = creationTime(a);
-    const second = creationTime(b);
+    const first = creationTime(a[dateField]);
+    const second = creationTime(b[dateField]);
     if (first === second) return 0;
     if (first === Infinity) return 1;
     if (second === Infinity) return -1;

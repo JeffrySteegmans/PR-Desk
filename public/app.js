@@ -17,7 +17,7 @@ const store = {
 const state = {
   repos: [], selected: new Set(), organization: '', project: '', generation: 0,
   renderGeneration: 0, prs: null, identityId: null, identityError: '', authorFilter: 'all',
-  sortOrder: 'oldest', activeDiscussionsOnly: false, discussionCache: new Map()
+  sortOrder: 'oldest', prView: 'active', activeDiscussionsOnly: false, discussionCache: new Map()
 };
 const notice = $('#notice');
 
@@ -128,28 +128,36 @@ function empty(title, detail) {
   return wrapper;
 }
 
-function renderPullRequests(groups, uncertain = false) {
+function renderPullRequests(groups, uncertain = false, closed = false) {
   const list = $('#pr-list');
   list.replaceChildren();
   if (!groups.published.length && !groups.drafts.length) {
     list.append(uncertain
       ? empty('Unable to verify discussions', 'Refresh to retry the unavailable discussion counts.')
       : state.authorFilter === 'all' && !state.activeDiscussionsOnly
-        ? empty('All clear', 'No active pull requests in the selected repositories.')
+        ? closed
+          ? empty('No recently closed pull requests', 'Try the 3-day view to see a wider time window.')
+          : empty('All clear', 'No active pull requests in the selected repositories.')
         : empty('No matching pull requests', 'Try adjusting the filters.'));
     return [];
   }
   const countNodes = [];
-  for (const [heading, prs] of [['Published', groups.published], ['Drafts', groups.drafts]]) {
+  const sections = closed
+    ? [['Recently closed', groups.published]]
+    : [['Published', groups.published], ['Drafts', groups.drafts]];
+  for (const [heading, prs] of sections) {
     const section = element('section', 'pr-group');
     const groupHeading = element('h3', 'pr-group-heading', `${heading} · ${prs.length}`);
-    groupHeading.id = `pr-group-${heading.toLowerCase()}`;
+    groupHeading.id = `pr-group-${heading.toLowerCase().replaceAll(' ', '-')}`;
     section.setAttribute('aria-labelledby', groupHeading.id);
     section.append(groupHeading);
     if (!prs.length) section.append(element('p', 'pr-group-empty', `No ${heading === 'Drafts' ? 'draft' : 'published'} pull requests.`));
     for (const pr of prs) {
       const row = element('article', 'pr-row');
-      const indicator = element('div', pr.draft ? 'pr-icon draft-icon' : 'pr-icon', '↗');
+      const indicator = element('div', closed
+        ? `pr-icon closed-icon ${pr.status === 'abandoned' ? 'abandoned-icon' : ''}`
+        : pr.draft ? 'pr-icon draft-icon' : 'pr-icon',
+      closed ? pr.status === 'abandoned' ? '×' : '✓' : '↗');
       indicator.setAttribute('aria-hidden', 'true');
       const content = element('div', 'pr-content');
       const title = element('a', 'pr-title', pr.title);
@@ -158,8 +166,10 @@ function renderPullRequests(groups, uncertain = false) {
       title.rel = 'noopener noreferrer';
       const meta = element('div', 'pr-meta');
       meta.append(element('span', 'repo-name', pr.repository), element('span', '', `#${pr.id}`), element('span', '', `by ${pr.author}`));
-      if (pr.created && !Number.isNaN(Date.parse(pr.created))) {
-        meta.append(element('span', '', `opened ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(pr.created))}`));
+      if (closed) meta.append(element('span', `pr-status ${pr.status === 'abandoned' ? 'abandoned' : ''}`, pr.status === 'abandoned' ? 'Abandoned' : 'Completed'));
+      const eventDate = closed ? pr.closed : pr.created;
+      if (eventDate && !Number.isNaN(Date.parse(eventDate))) {
+        meta.append(element('span', '', `${closed ? 'closed' : 'opened'} ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(eventDate))}`));
       }
       const branch = element('div', 'branch', `${pr.source} → ${pr.target}`);
       const discussions = element('div', 'discussion-counts', 'Loading discussions…');
@@ -286,9 +296,11 @@ async function renderCurrentPullRequests({ preserveExisting = false } = {}) {
       discussionWarning(`Could not check discussions for ${failures.length} ${failures.length === 1 ? 'pull request' : 'pull requests'}; excluded from this filter. ${reason} Refresh to retry.`);
     }
   }
-  $('#results-summary').textContent = `${prs.length} active ${prs.length === 1 ? 'pull request' : 'pull requests'} across ${selectedCount} ${selectedCount === 1 ? 'repository' : 'repositories'}.`;
-  const groups = groupPullRequests(prs, state.sortOrder);
-  const nodes = renderPullRequests(groups, failures.length > 0);
+  const closed = state.prView !== 'active';
+  const count = `${prs.length} ${closed ? 'recently closed' : 'active'} ${prs.length === 1 ? 'pull request' : 'pull requests'}`;
+  $('#results-summary').textContent = `${count} across ${selectedCount} ${selectedCount === 1 ? 'repository' : 'repositories'}.`;
+  const groups = groupPullRequests(prs, state.sortOrder, closed ? 'closed' : 'created');
+  const nodes = renderPullRequests(groups, failures.length > 0, closed);
   return loadDiscussionCounts([...groups.published, ...groups.drafts], nodes, generation, cache);
 }
 
@@ -313,6 +325,17 @@ $('#pr-sort').addEventListener('change', event => {
   renderCurrentPullRequests();
 });
 
+const savedView = store.get('prdesk.prView', 'active');
+state.prView = ['active', 'closed-24h', 'closed-3d'].includes(savedView) ? savedView : 'active';
+$('#pr-view').value = state.prView;
+$('#pr-view').addEventListener('change', event => {
+  state.prView = event.currentTarget.value;
+  store.set('prdesk.prView', state.prView);
+  $('#results-title').textContent = state.prView === 'active' ? 'Active pull requests' : 'Recently closed pull requests';
+  loadPullRequests();
+});
+$('#results-title').textContent = state.prView === 'active' ? 'Active pull requests' : 'Recently closed pull requests';
+
 async function loadPullRequests({ automatic = false } = {}) {
   const generation = ++state.generation;
   const selected = state.repos.filter(repo => state.selected.has(repo.id));
@@ -324,7 +347,7 @@ async function loadPullRequests({ automatic = false } = {}) {
     updateAuthorWarning();
     autoRefresh.stop();
     updateCountdown();
-    $('#results-summary').textContent = 'Select repositories to see their open pull requests.';
+    $('#results-summary').textContent = `Select repositories to see ${state.prView === 'active' ? 'their open' : 'recently closed'} pull requests.`;
     $('#pr-list').replaceChildren(empty('Nothing to review yet', 'Choose repositories on the left to build your view.'));
     return;
   }
@@ -342,6 +365,7 @@ async function loadPullRequests({ automatic = false } = {}) {
   const results = await Promise.allSettled(selected.map(repo => {
     const query = params();
     query.set('repository', repo.id);
+    query.set('view', state.prView);
     return request(`/api/pull-requests?${query}`);
   }));
   if (generation !== state.generation) return;
