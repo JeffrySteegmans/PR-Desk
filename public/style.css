@@ -72,6 +72,7 @@ input::placeholder { color: #6b7e8d; }
 .pr-group-heading { margin: 0; padding: 16px 22px 4px; color: #526978; font-size: 12px; font-weight: 700; }
 .pr-group-empty { margin: 0; padding: 12px 22px 20px; color: #607482; font-size: 13px; }
 .pr-row { display: flex; align-items: flex-start; gap: 14px; padding: 19px 22px; border-bottom: 1px solid #edf1f3; }
+.pr-row.possibly-approvable { background: #fff8df; border-color: #e3c36d; }
 .pr-row:last-child { border-bottom: 0; }
 .pr-icon { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 50%; color: #176051; background: #e2f2eb; font-size: 18px; }
 .draft-icon { color: #657280; background: #eef1f3; }
@@ -87,6 +88,7 @@ input::placeholder { color: #6b7e8d; }
 .discussion-counts.has-active { color: #176051; font-weight: 600; }
 .discussion-counts.discussion-error { color: #863a32; }
 .draft { color: #596d7b; background: #edf2f4; border-radius: 4px; padding: 4px 7px; font-size: 11px; font-weight: 700; }
+.approval-ready { flex: none; color: #523900; background: #f4cf67; border: 1px solid #bd8a13; border-radius: 4px; padding: 4px 7px; font-size: 11px; font-weight: 750; }
 .pr-status { color: #176051; background: #e2f2eb; border-radius: 4px; padding: 3px 6px; font-size: 11px; font-weight: 700; }
 .pr-status.abandoned { color: #863a32; background: #fff0ed; }
 .empty { display: grid; justify-items: center; text-align: center; padding: 74px 20px; color: #314b5d; }
@@ -145,6 +147,8 @@ footer span { padding: 0 4px; }
 [data-theme="dark"] .pr-meta, [data-theme="dark"] .discussion-counts { color: #b9cbd5; }
 [data-theme="dark"] .discussion-counts.discussion-error { color: #ffc0b5; }
 [data-theme="dark"] .draft { color: #d1dfe6; background: #394954; }
+[data-theme="dark"] .pr-row.possibly-approvable { background: #302a1b; border-color: #8d702d; }
+[data-theme="dark"] .approval-ready { color: #211800; background: #f0c64f; border-color: #d7a928; }
 [data-theme="dark"] .empty-mark { color: #a7e7d2; border-color: #5d8a7c; }
 @media (max-width: 700px) {
   main { width: calc(100% - 32px); padding-top: 28px; }

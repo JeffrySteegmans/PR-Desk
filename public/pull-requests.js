@@ -3,8 +3,15 @@ function creationTime(value) {
   return Number.isNaN(time) ? Infinity : time;
 }
 
-export function groupPullRequests(prs, order = 'oldest', dateField = 'created') {
+export function isPossiblyApprovable(counts) {
+  const total = counts.resolved + counts.wontFix + counts.closed + counts.byDesign;
+  return total > 0 && counts.active === 0 && counts.pending === 0 && counts.unknown === 0;
+}
+
+export function groupPullRequests(prs, order = 'oldest', dateField = 'created', possiblyApprovable = new Set()) {
   const compare = (a, b) => {
+    const readiness = Number(possiblyApprovable.has(b)) - Number(possiblyApprovable.has(a));
+    if (readiness !== 0) return readiness;
     const first = creationTime(a[dateField]);
     const second = creationTime(b[dateField]);
     if (first === second) return 0;
