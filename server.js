@@ -185,6 +185,7 @@ return async function handler(req, res) {
         branch: String(build.sourceBranch || '').replace(/^refs\/heads\//, ''),
         reason: build.reason || '',
         requestedBy: build.requestedFor?.displayName || 'Unknown',
+        requestedById: typeof build.requestedFor?.id === 'string' && build.requestedFor.id.trim() ? build.requestedFor.id : null,
         queued: build.queueTime, started: build.startTime || null,
         queue: build.queue?.name || build.queue?.pool?.name || '',
         url: `${base}/_build/results?buildId=${encodeURIComponent(build.id)}`
