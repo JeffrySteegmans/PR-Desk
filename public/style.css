@@ -62,6 +62,7 @@ h2 { font-size: 16px; line-height: 1.35; }
 .notice { margin-bottom: 20px; border: 1px solid var(--danger); background: var(--surface); color: var(--text); padding: 14px 16px; border-radius: 6px; overflow-wrap: anywhere; }
 .setup, .repositories, .results { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 .setup { display: grid; grid-template-columns: minmax(200px, 1fr) 2fr; gap: 48px; padding: 32px; }
+.setup + .setup { margin-top: 20px; }
 .setup-intro h2 { font-size: 21px; }
 .setup-intro p { margin-top: 10px; color: var(--text); line-height: 1.6; max-width: 36ch; }
 .form-grid { display: grid; gap: 18px; max-width: 600px; }

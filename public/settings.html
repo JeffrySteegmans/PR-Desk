@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Settings · PR Desk</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/settings.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="PR Desk home"><span class="brand-mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></span> PR Desk</a>
+    <div class="top-right">
+      <a class="button subtle" href="/">Pull requests</a>
+      <a class="button subtle" href="/builds">Build queue</a>
+      <button id="theme-toggle" class="button subtle theme-toggle" type="button">Dark mode</button>
+    </div>
+  </header>
+  <main>
+    <div class="heading">
+      <div><h1>Settings</h1><p>Notifications and your saved connection.</p></div>
+    </div>
+    <div id="notice" class="notice" role="alert" hidden></div>
+    <section class="setup" aria-labelledby="notifications-title">
+      <div class="setup-intro"><h2 id="notifications-title">Notifications</h2><p>Desktop alerts for new and highlighted pull requests while PR Desk is open.</p></div>
+      <div class="form-action">
+        <button id="notification-toggle" class="button subtle" type="button" aria-pressed="false" aria-describedby="notification-status" disabled>Enable notifications</button>
+        <span id="notification-status" role="status"></span>
+      </div>
+    </section>
+    <section class="setup" aria-labelledby="connection-title">
+      <div class="setup-intro"><h2 id="connection-title">Connection</h2><p>Disconnect removes the saved token.</p></div>
+      <div class="form-action">
+        <button id="logout" class="button subtle" type="button">Disconnect</button>
+      </div>
+    </section>
+  </main>
+  <footer>PR Desk <span>·</span> A local proof of concept</footer>
+</body>
+</html>

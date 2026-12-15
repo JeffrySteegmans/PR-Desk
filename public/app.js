@@ -31,37 +31,12 @@ function message(text) {
 }
 
 function updateNotificationControl() {
-  const button = $('#notification-toggle');
   const status = $('#notification-status');
   const supported = 'Notification' in window;
-  button.disabled = !supported || Notification.permission === 'denied';
-  button.setAttribute('aria-pressed', String(notificationsEnabled && supported && Notification.permission === 'granted'));
-  button.textContent = notificationsEnabled && supported && Notification.permission === 'granted'
-    ? 'Disable notifications' : 'Enable notifications';
   status.textContent = !supported ? 'Notifications are not supported by this browser.' :
     Notification.permission === 'denied' ? 'Notifications are blocked in browser settings.' : notificationWarning;
   status.hidden = !status.textContent;
 }
-
-$('#notification-toggle').addEventListener('click', async () => {
-  if (notificationsEnabled && Notification.permission === 'granted') {
-    notificationsEnabled = false;
-    store.set('prdesk.notifications', 'off');
-    notificationTracker.reset();
-    notificationWarning = '';
-  } else {
-    try {
-      const permission = await Notification.requestPermission();
-      notificationsEnabled = permission === 'granted';
-      store.set('prdesk.notifications', notificationsEnabled ? 'on' : 'off');
-      if (notificationsEnabled) await loadPullRequests();
-      else if (permission === 'default') message('Notification permission was not granted.');
-    } catch (error) {
-      message(`Could not enable notifications: ${error.message}`);
-    }
-  }
-  updateNotificationControl();
-});
 updateNotificationControl();
 
 const themeToggle = $('#theme-toggle');
@@ -565,8 +540,6 @@ async function updateSession() {
   }
   $('#login-section').hidden = session.signedIn;
   $('#workspace').hidden = !session.signedIn;
-  $('#logout').hidden = !session.signedIn;
-  $('#notification-toggle').hidden = !session.signedIn;
   $('#reload-repositories').hidden = !session.signedIn;
   if (session.signedIn) await loadRepositories();
 }
@@ -636,9 +609,6 @@ async function loadRepositories() {
 
 $('#reload-repositories').addEventListener('click', loadRepositories);
 $('#refresh').addEventListener('click', () => loadPullRequests());
-$('#logout').addEventListener('click', async () => {
-  try { await request('/api/logout', { method: 'POST' }); autoRefresh.stop(); location.reload(); } catch (error) { message(error.message); }
-});
 
 async function initialize() {
   $('#login-form').elements.organization.value = store.get('prdesk.organization');
