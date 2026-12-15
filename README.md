@@ -20,7 +20,9 @@ The app saves the connection, including the PAT, in `.local\connection.dat` encr
 
 The organization, project and repository selections are also saved in browser local storage. Repository selections are specific to the browser and project, and persist across refreshes and server restarts in that browser.
 
-Use **Dark mode** in the top bar to switch themes. The app follows your system theme until you choose a preference, which is remembered in the browser.
+Use **Dark mode** in the top bar to switch themes.
+
+Select **Build queue** in the top bar (or open `/builds`) to see queued and running Azure DevOps builds for the connected project, oldest first. It refreshes every minute. This page needs the PAT to also have **Build (read)** permission. The app follows your system theme until you choose a preference, which is remembered in the browser.
 
 This app no longer uses Azure CLI. Any previously created Azure CLI cache remains separately in the local `.azure` folder.
 

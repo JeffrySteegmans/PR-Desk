@@ -11,6 +11,8 @@ const sessions = new Map();
 const random = () => randomBytes(32).toString('base64url');
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
+  ['/builds', ['builds.html', 'text/html; charset=utf-8']],
+  ['/builds.js', ['builds.js', 'text/javascript; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/preferences.js', ['preferences.js', 'text/javascript; charset=utf-8']],
   ['/pull-requests.js', ['pull-requests.js', 'text/javascript; charset=utf-8']],
@@ -168,6 +170,22 @@ return async function handler(req, res) {
         repository: pr.repository?.name || '',
         repositoryId: repository,
         url: `${base}/_git/${encodeURIComponent(pr.repository?.id || repository)}/pullrequest/${pr.pullRequestId}`
+      })));
+    }
+    if (req.method === 'GET' && url.pathname === '/api/builds') {
+      const base = projectBase(url.searchParams.get('organization'), url.searchParams.get('project'));
+      const builds = await get(`${base}/_apis/build/builds?statusFilter=notStarted,inProgress&queryOrder=queueTimeAscending&$top=200&api-version=7.1`, session.token);
+      return reply(res, 200, builds.map(build => ({
+        id: build.id, number: build.buildNumber || String(build.id),
+        status: String(build.status || '').toLowerCase(),
+        pipeline: build.definition?.name || 'Unknown pipeline',
+        repository: build.repository?.name || '',
+        branch: String(build.sourceBranch || '').replace(/^refs\/heads\//, ''),
+        reason: build.reason || '',
+        requestedBy: build.requestedFor?.displayName || 'Unknown',
+        queued: build.queueTime, started: build.startTime || null,
+        queue: build.queue?.name || build.queue?.pool?.name || '',
+        url: `${base}/_build/results?buildId=${encodeURIComponent(build.id)}`
       })));
     }
     if (req.method === 'GET' && url.pathname === '/api/discussion-counts') {

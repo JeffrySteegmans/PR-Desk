@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Build queue · PR Desk</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/builds.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="PR Desk home"><span class="brand-mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></span> PR Desk</a>
+    <div class="top-right">
+      <a class="button subtle" href="/">Pull requests</a>
+      <button id="theme-toggle" class="button subtle theme-toggle" type="button">Dark mode</button>
+    </div>
+  </header>
+  <main>
+    <div class="heading">
+      <div><h1>Build queue</h1><p id="project-name">Queued and running builds.</p></div>
+      <div class="heading-actions"><span class="product-tag">AZURE DEVOPS</span></div>
+    </div>
+    <div id="notice" class="notice" role="alert" hidden></div>
+    <section class="results" aria-labelledby="results-title">
+      <div class="results-heading">
+        <div><h2 id="results-title">Queued and running builds</h2><p id="results-summary">Loading…</p></div>
+        <div class="refresh-actions">
+          <button id="refresh" class="button secondary" type="button">Refresh</button>
+          <span class="refresh-hint">Auto-refresh: every minute</span>
+        </div>
+      </div>
+      <div id="build-list" class="pr-list"></div>
+    </section>
+  </main>
+  <footer>PR Desk <span>·</span> A local proof of concept</footer>
+</body>
+</html>
