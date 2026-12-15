@@ -177,7 +177,25 @@ return async function handler(req, res) {
     if (req.method === 'GET' && url.pathname === '/api/builds') {
       const base = projectBase(url.searchParams.get('organization'), url.searchParams.get('project'));
       const builds = await get(`${base}/_apis/build/builds?statusFilter=notStarted,inProgress&queryOrder=queueTimeAscending&$top=200&api-version=7.1`, session.token);
+      const orgBase = `https://dev.azure.com/${encodeURIComponent(session.organization)}`;
+      const pending = new Map();
+      const poolIds = [...new Set(builds.filter(b => b.status === 'notStarted').map(b => b.queue?.pool?.id).filter(Number.isInteger))];
+      await Promise.all(poolIds.map(async poolId => {
+        try {
+          const requests = await get(`${orgBase}/_apis/distributedtask/pools/${poolId}/jobrequests?completedRequestCount=0&api-version=7.1`, session.token);
+          pending.set(poolId, requests.filter(r => !r.result && !r.assignTime && !r.receiveTime)
+            .sort((a, b) => Date.parse(a.queueTime) - Date.parse(b.queueTime)));
+        } catch { /* fall back to the order within this project */ }
+      }));
+      const position = build => {
+        const requests = pending.get(build.queue?.pool?.id);
+        if (!requests) return null;
+        const index = requests.findIndex(r => String(r.owner?.id) === String(build.id));
+        return index < 0 ? null : { position: index + 1, total: requests.length };
+      };
       return reply(res, 200, builds.map(build => ({
+        queuePosition: position(build)?.position ?? null,
+        queueTotal: position(build)?.total ?? null,
         id: build.id, number: build.buildNumber || String(build.id),
         status: String(build.status || '').toLowerCase(),
         pipeline: build.definition?.name || 'Unknown pipeline',
