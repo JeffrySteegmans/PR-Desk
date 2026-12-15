@@ -12,9 +12,8 @@
     <a class="brand" href="/" aria-label="PR Desk home"><span class="brand-mark" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24" focusable="false"><path d="M7 17 17 7M8 7h9v9"/></svg></span> PR Desk</a>
     <div class="top-right">
       <a class="button subtle" href="/builds">Build queue</a>
-      <button id="notification-toggle" class="button subtle" type="button" aria-pressed="false" aria-describedby="notification-status" hidden>Enable notifications</button>
+      <a class="button subtle" href="/settings">Settings</a>
       <button id="theme-toggle" class="button subtle theme-toggle" type="button">Dark mode</button>
-      <button id="logout" class="button subtle" hidden>Disconnect</button>
     </div>
   </header>
   <main>
@@ -32,7 +31,7 @@
         <label>Organization<input name="organization" required placeholder="e.g. contoso" autocomplete="off"></label>
         <label>Project<input name="project" required placeholder="Project name" autocomplete="off"></label>
         <label>Personal access token<input name="token" type="password" required autocomplete="off" spellcheck="false"></label>
-        <div class="form-action"><button class="button primary" type="submit">Connect</button><span>Disconnect removes the saved token.</span></div>
+        <div class="form-action"><button class="button primary" type="submit">Connect</button><span>Disconnect (in Settings) removes the saved token.</span></div>
       </form>
     </section>
     <div id="workspace" hidden>

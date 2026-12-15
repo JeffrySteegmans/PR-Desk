@@ -12,6 +12,8 @@ const random = () => randomBytes(32).toString('base64url');
 const files = new Map([
   ['/', ['index.html', 'text/html; charset=utf-8']],
   ['/builds', ['builds.html', 'text/html; charset=utf-8']],
+  ['/settings', ['settings.html', 'text/html; charset=utf-8']],
+  ['/settings.js', ['settings.js', 'text/javascript; charset=utf-8']],
   ['/builds.js', ['builds.js', 'text/javascript; charset=utf-8']],
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/preferences.js', ['preferences.js', 'text/javascript; charset=utf-8']],
