@@ -34,6 +34,17 @@ export function groupPullRequests(prs, order = 'oldest', dateField = 'created', 
   };
 }
 
+export function isApprovedByUser(pr, identityId) {
+  if (typeof identityId !== 'string' || !identityId.trim() || !Array.isArray(pr.reviewers)) return false;
+  const me = identityId.toLowerCase();
+  return pr.reviewers.some(r => typeof r.id === 'string' && r.id.toLowerCase() === me && r.vote >= 5);
+}
+
+export function isApproved(pr) {
+  if (!Array.isArray(pr.reviewers)) return false;
+  return pr.reviewers.some(r => r.vote >= 5) && !pr.reviewers.some(r => r.vote < 0);
+}
+
 export function filterPullRequests(prs, filter, identityId) {
   if (filter === 'all') return prs;
   if ((filter !== 'mine' && filter !== 'others') || !identityId) {
