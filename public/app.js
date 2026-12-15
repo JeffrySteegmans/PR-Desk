@@ -1,6 +1,6 @@
 import { loadSelection, saveSelection, orderRepositories, filterRepositories } from './preferences.js';
 import { createAutoRefresh, REFRESH_INTERVAL_MS } from './auto-refresh.js';
-import { groupPullRequests, hasActiveDiscussionByAuthor, isPossiblyApprovable, filterPullRequests, partitionActiveDiscussions } from './pull-requests.js';
+import { groupPullRequests, hasActiveDiscussionByAuthor, isPossiblyApprovable, isApprovedByUser, isApproved, filterPullRequests, partitionActiveDiscussions } from './pull-requests.js';
 import { createNotificationTracker } from './notifications.js';
 
 const $ = selector => document.querySelector(selector);
@@ -18,7 +18,7 @@ const store = {
 const state = {
   repos: [], selected: new Set(), organization: '', project: '', generation: 0,
   renderGeneration: 0, prs: null, identityId: null, identityError: '', authorFilter: 'all',
-  sortOrder: 'oldest', prView: 'active', activeDiscussionsOnly: false, discussionCache: new Map()
+  sortOrder: 'oldest', prView: 'active', activeDiscussionsOnly: false, hideApproved: true, discussionCache: new Map()
 };
 const notice = $('#notice');
 const notificationTracker = createNotificationTracker();
@@ -196,7 +196,7 @@ function renderPullRequests(groups, uncertain = false, closed = false) {
   if (!groups.published.length && !groups.drafts.length) {
     list.append(uncertain
       ? empty('Unable to verify discussions', 'Refresh to retry the unavailable discussion counts.')
-      : state.authorFilter === 'all' && !state.activeDiscussionsOnly
+      : state.authorFilter === 'all' && !state.activeDiscussionsOnly && !state.hideApproved
         ? closed
           ? empty('No recently closed pull requests', 'Try the 3-day view to see a wider time window.')
           : empty('All clear', 'No active pull requests in the selected repositories.')
@@ -242,6 +242,13 @@ function renderPullRequests(groups, uncertain = false, closed = false) {
       rows.set(pr, row);
       content.append(title, meta, branch, discussions);
       row.append(indicator, content);
+      if (!closed) {
+        const byMe = isApprovedByUser(pr, state.identityId);
+        if (byMe || isApproved(pr)) {
+          row.classList.add('approved-by-me');
+          row.append(element('span', 'approved-badge', byMe ? 'Approved by you' : 'Approved'));
+        }
+      }
       if (pr.draft) row.append(element('span', 'draft', 'Draft'));
       section.append(row);
     }
@@ -380,6 +387,7 @@ async function renderCurrentPullRequests({ preserveExisting = false } = {}) {
   const generation = ++state.renderGeneration;
   const cache = state.discussionCache;
   let prs = filterPullRequests(state.prs, state.authorFilter, state.identityId);
+  if (state.hideApproved) prs = prs.filter(pr => !isApproved(pr) && !isApprovedByUser(pr, state.identityId));
   const selectedCount = state.repos.filter(repo => state.selected.has(repo.id)).length;
   let failures = [];
   discussionWarning();
@@ -454,6 +462,11 @@ document.querySelectorAll('input[name="author"]').forEach(input => {
 
 $('#active-discussions-only').addEventListener('change', event => {
   state.activeDiscussionsOnly = event.currentTarget.checked;
+  renderCurrentPullRequests();
+});
+
+$('#hide-approved').addEventListener('change', event => {
+  state.hideApproved = event.currentTarget.checked;
   renderCurrentPullRequests();
 });
 

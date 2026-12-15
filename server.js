@@ -162,6 +162,7 @@ return async function handler(req, res) {
         id: pr.pullRequestId, title: pr.title, author: pr.createdBy?.displayName || 'Unknown author',
         authorId: typeof pr.createdBy?.id === 'string' && pr.createdBy.id.trim() ? pr.createdBy.id : null,
         created: pr.creationDate, closed: pr.closedDate, status: String(pr.status || '').toLowerCase(), draft: !!pr.isDraft,
+        reviewers: (Array.isArray(pr.reviewers) ? pr.reviewers : []).map(r => ({ id: typeof r.id === 'string' ? r.id : null, vote: Number(r.vote) || 0 })),
         source: pr.sourceRefName?.replace(/^refs\/heads\//, '') || '',
         target: pr.targetRefName?.replace(/^refs\/heads\//, '') || '',
         repository: pr.repository?.name || '',

@@ -56,6 +56,7 @@
             </div>
           </div>
           <div class="pr-controls">
+            <div class="pr-control-row">
             <label class="sort-control" for="pr-view">Show
               <select id="pr-view">
                 <option value="active">Active pull requests</option>
@@ -63,6 +64,14 @@
                 <option value="closed-3d">Closed in the last 3 days</option>
               </select>
             </label>
+            <label class="sort-control" for="pr-sort">Sort
+              <select id="pr-sort">
+                <option value="oldest">Oldest first</option>
+                <option value="newest">Newest first</option>
+              </select>
+            </label>
+            </div>
+            <div class="pr-control-row">
             <fieldset class="author-filters">
               <legend>Author</legend>
               <label><input type="radio" name="author" value="all" checked><span>All</span></label>
@@ -70,12 +79,8 @@
               <label><input type="radio" name="author" value="others" disabled><span>Only others</span></label>
             </fieldset>
             <label class="discussion-filter"><input id="active-discussions-only" type="checkbox"> Active discussions only</label>
-            <label class="sort-control" for="pr-sort">Sort
-              <select id="pr-sort">
-                <option value="oldest">Oldest first</option>
-                <option value="newest">Newest first</option>
-              </select>
-            </label>
+            <label class="discussion-filter"><input id="hide-approved" type="checkbox" checked> Hide approved</label>
+                       </div>
           </div>
           <p id="notification-status" class="author-warning" role="status" hidden></p>
           <p id="author-warning" class="author-warning" role="status" hidden></p>
