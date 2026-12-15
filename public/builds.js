@@ -47,42 +47,71 @@ function duration(from, now) {
   return hours < 24 ? `${hours}h ${minutes % 60}m` : `${Math.floor(hours / 24)}d ${hours % 24}h`;
 }
 
+let runningOpen = false;
+
+function buildRow(build, now, mine, position, total) {
+  const row = element('div', mine ? 'pr-row mine' : 'pr-row');
+  const content = element('div', 'pr-content');
+  const title = element('a', 'pr-title', `${build.pipeline} · ${build.number}`);
+  title.href = build.url;
+  title.target = '_blank';
+  title.rel = 'noopener noreferrer';
+  const meta = element('div', 'pr-meta');
+  meta.append(
+    element('span', 'repo-name', build.repository || 'No repository'),
+    element('span', '', mine ? `Requested by ${build.requestedBy} (you)` : `Requested by ${build.requestedBy}`),
+    element('span', '', build.status === 'inprogress'
+      ? `Running for ${duration(build.started || build.queued, now)}`
+      : `Waiting ${duration(build.queued, now)}`)
+  );
+  if (build.queue) meta.append(element('span', '', `Pool: ${build.queue}`));
+  content.append(title, meta);
+  if (build.branch) content.append(element('div', 'branch', build.branch));
+  row.append(content);
+  if (position) {
+    const marker = element('span', 'timeline-marker', String(position));
+    marker.title = `Position ${position} of ${total} in the queue`;
+    marker.setAttribute('aria-label', marker.title);
+    row.prepend(marker);
+    row.classList.add('timeline-row');
+  } else {
+    row.append(element('span', 'pr-status running', 'Running'));
+  }
+  return row;
+}
+
 function render(builds) {
   const list = $('#build-list');
   list.replaceChildren();
   const now = Date.now();
-  const running = builds.filter(b => b.status === 'inprogress').length;
-  $('#results-summary').textContent = `${builds.length} ${builds.length === 1 ? 'build' : 'builds'}: ${running} running, ${builds.length - running} queued.`;
+  const running = builds.filter(b => b.status === 'inprogress');
+  const queued = builds.filter(b => b.status !== 'inprogress');
+  $('#results-summary').textContent = `${builds.length} ${builds.length === 1 ? 'build' : 'builds'}: ${running.length} running, ${queued.length} queued.`;
   if (!builds.length) {
     const empty = element('div', 'empty');
     empty.append(element('strong', '', 'The build queue is empty'), element('p', '', 'No builds are queued or running.'));
     list.append(empty);
     return;
   }
-  for (const build of builds) {
-    const mine = currentUserId && build.requestedById === currentUserId;
-    const row = element('div', mine ? 'pr-row mine' : 'pr-row');
-    const content = element('div', 'pr-content');
-    const title = element('a', 'pr-title', `${build.pipeline} · ${build.number}`);
-    title.href = build.url;
-    title.target = '_blank';
-    title.rel = 'noopener noreferrer';
-    const meta = element('div', 'pr-meta');
-    meta.append(
-      element('span', 'repo-name', build.repository || 'No repository'),
-      element('span', '', mine ? `Requested by ${build.requestedBy} (you)` : `Requested by ${build.requestedBy}`),
-      element('span', '', build.status === 'inprogress'
-        ? `Running for ${duration(build.started || build.queued, now)}`
-        : `Waiting ${duration(build.queued, now)}`)
-    );
-    if (build.queue) meta.append(element('span', '', `Pool: ${build.queue}`));
-    content.append(title, meta);
-    if (build.branch) content.append(element('div', 'branch', build.branch));
-    row.append(content, build.status === 'inprogress' ? element('span', 'pr-status running', 'Running') : element('span', 'pr-status queued', 'Queued'));
-    list.append(row);
-  }
-}
+  const isMine = build => !!currentUserId && build.requestedById === currentUserId;
 
+  const details = element('details', 'build-section running-section');
+  details.open = runningOpen;
+  details.addEventListener('toggle', () => { runningOpen = details.open; });
+  const summary = element('summary', 'section-title', `Running (${running.length})`);
+  details.append(summary);
+  if (!running.length) details.append(element('p', 'section-empty', 'No builds are running.'));
+  for (const build of running) details.append(buildRow(build, now, isMine(build)));
+  list.append(details);
+
+  const section = element('section', 'build-section queue-section');
+  section.append(element('h3', 'section-title', `Queue (${queued.length})`));
+  if (!queued.length) section.append(element('p', 'section-empty', 'No builds are waiting.'));
+  const timeline = element('div', 'timeline');
+  queued.forEach((build, index) => timeline.append(buildRow(build, now, isMine(build), build.queuePosition ?? index + 1, build.queueTotal ?? queued.length)));
+  section.append(timeline);
+  list.append(section);
+}
 async function load(automatic = false) {
   try {
     if (!session) {
