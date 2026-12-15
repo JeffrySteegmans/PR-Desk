@@ -117,6 +117,7 @@ input::placeholder { color: var(--base01); }
 .pr-group-heading { margin: 0; padding: 16px 22px 4px; color: var(--text); font-size: 12px; font-weight: 700; }
 .pr-group-empty { margin: 0; padding: 12px 22px 20px; color: var(--text); font-size: 13px; }
 .pr-row { display: flex; align-items: flex-start; gap: 14px; padding: 19px 22px; border-bottom: 1px solid var(--border); }
+.pr-row.mine { background: var(--attention-soft); box-shadow: inset 4px 0 0 var(--warning); }
 .pr-row.possibly-approvable { background: var(--surface); border-color: var(--warning); }
 .pr-row.approved-by-me { border-color: #859900; }
 .approved-badge { flex: none; color: #002b36; background: #859900; border-radius: 4px; padding: 4px 7px; font-size: 11px; font-weight: 750; }
@@ -140,6 +141,8 @@ input::placeholder { color: var(--base01); }
 .your-active-badge { flex: none; color: var(--text); background: var(--attention-soft); border: 1px solid var(--attention); border-radius: 4px; padding: 4px 7px; font-size: 11px; font-weight: 750; }
 .pr-status { color: var(--text); background: var(--surface-inset); border: 1px solid var(--success); border-radius: 4px; padding: 3px 6px; font-size: 11px; font-weight: 700; }
 .pr-status.abandoned { color: var(--text); border-color: var(--danger); }
+.pr-status.queued, [data-theme="dark"] .pr-status.queued { border-color: var(--orange); background: color-mix(in srgb, var(--orange) 20%, var(--surface-inset)); }
+.pr-status.running, [data-theme="dark"] .pr-status.running { border-color: var(--success); background: color-mix(in srgb, var(--success) 20%, var(--surface-inset)); }
 .empty { display: grid; justify-items: center; text-align: center; padding: 74px 20px; color: var(--text); }
 .empty-mark { display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid var(--success); border-radius: 50%; color: var(--text); font-size: 24px; margin-bottom: 17px; }
 .empty-mark .icon { width: 24px; height: 24px; }

@@ -1,6 +1,7 @@
 const $ = selector => document.querySelector(selector);
 const REFRESH_MS = 60000;
 let session = null;
+let currentUserId = '';
 
 const themeToggle = $('#theme-toggle');
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
@@ -59,7 +60,8 @@ function render(builds) {
     return;
   }
   for (const build of builds) {
-    const row = element('div', 'pr-row');
+    const mine = currentUserId && build.requestedById === currentUserId;
+    const row = element('div', mine ? 'pr-row mine' : 'pr-row');
     const content = element('div', 'pr-content');
     const title = element('a', 'pr-title', `${build.pipeline} · ${build.number}`);
     title.href = build.url;
@@ -68,7 +70,7 @@ function render(builds) {
     const meta = element('div', 'pr-meta');
     meta.append(
       element('span', 'repo-name', build.repository || 'No repository'),
-      element('span', '', `Requested by ${build.requestedBy}`),
+      element('span', '', mine ? `Requested by ${build.requestedBy} (you)` : `Requested by ${build.requestedBy}`),
       element('span', '', build.status === 'inprogress'
         ? `Running for ${duration(build.started || build.queued, now)}`
         : `Waiting ${duration(build.queued, now)}`)
@@ -76,7 +78,7 @@ function render(builds) {
     if (build.queue) meta.append(element('span', '', `Pool: ${build.queue}`));
     content.append(title, meta);
     if (build.branch) content.append(element('div', 'branch', build.branch));
-    row.append(content, element('span', 'pr-status', build.status === 'inprogress' ? 'Running' : 'Queued'));
+    row.append(content, build.status === 'inprogress' ? element('span', 'pr-status running', 'Running') : element('span', 'pr-status queued', 'Queued'));
     list.append(row);
   }
 }
@@ -95,6 +97,9 @@ async function load(automatic = false) {
       $('#project-name').textContent = `${session.organization} / ${session.project}`;
     }
     const query = new URLSearchParams({ organization: session.organization, project: session.project });
+    if (!currentUserId) {
+      try { currentUserId = (await request('/api/identity')).id; } catch { /* highlight is optional */ }
+    }
     render(await request(`/api/builds?${query}`));
     message('');
   } catch (error) {
