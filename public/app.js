@@ -203,7 +203,7 @@ function renderPullRequests(groups, uncertain = false, closed = false) {
       title.target = '_blank';
       title.rel = 'noopener noreferrer';
       const meta = element('div', 'pr-meta');
-      meta.append(element('span', 'repo-name', pr.repository), element('span', '', `#${pr.id}`), element('span', '', `by ${pr.author}`));
+      meta.append(element('span', 'repo-name', pr.repository), element('span', '', `#${pr.id}`), element('span', 'pr-author', `by ${pr.author}`));
       if (closed) meta.append(element('span', `pr-status ${pr.status === 'abandoned' ? 'abandoned' : ''}`, pr.status === 'abandoned' ? 'Abandoned' : 'Completed'));
       const eventDate = closed ? pr.closed : pr.created;
       if (eventDate && !Number.isNaN(Date.parse(eventDate))) {
