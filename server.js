@@ -59,8 +59,10 @@ async function bodyJson(req) {
   try { return JSON.parse(body); } catch { throw new Error('Invalid request body.'); }
 }
 
-async function devopsRequest(path, token) {
-  const response = await fetch(path, { headers: { Authorization: basicAuthorization(token), Accept: 'application/json' }, redirect: 'manual' });
+async function devopsRequest(path, token, body) {
+  const headers = { Authorization: basicAuthorization(token), Accept: 'application/json' };
+  if (body) headers['Content-Type'] = 'application/json';
+  const response = await fetch(path, { method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body), redirect: 'manual' });
   if (!response.ok) {
     throw new Error(`Azure DevOps returned ${response.status}. Check the organization, project, PAT permissions and expiration.`);
   }
@@ -71,6 +73,33 @@ async function devopsGet(path, token) {
   const data = await devopsRequest(path, token);
   if (!Array.isArray(data.value)) throw new Error('Azure DevOps returned an unexpected response.');
   return data.value;
+}
+
+function flattenAreas(node, prefix = '') {
+  const path = prefix ? `${prefix}\\${node.name}` : node.name;
+  return [path, ...(node.children || []).flatMap(child => flattenAreas(child, path))];
+}
+
+// All user stories in the default team's current sprint, plus the project's area paths.
+async function devopsUserStories(base, token) {
+  const iteration = (await devopsRequest(`${base}/_apis/work/teamsettings/iterations?$timeframe=current&api-version=7.1`, token)).value?.[0];
+  const areaTree = await devopsRequest(`${base}/_apis/wit/classificationnodes/areas?$depth=6&api-version=7.1`, token);
+  const areas = flattenAreas(areaTree).sort((a, b) => a.localeCompare(b));
+  if (!iteration) return { stories: [], areas, sprint: '' };
+  const query = `SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.WorkItemType] = 'User Story' AND [System.IterationPath] = '${iteration.path.replaceAll("'", "''")}' ORDER BY [System.Id]`;
+  const ids = ((await devopsRequest(`${base}/_apis/wit/wiql?$top=200&api-version=7.1`, token, { query })).workItems || []).map(item => item.id);
+  const fields = ['System.Id', 'System.Title', 'System.AreaPath', 'System.State', 'System.AssignedTo', 'Microsoft.VSTS.Scheduling.OriginalEstimate'];
+  const stories = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const data = await devopsRequest(`${base}/_apis/wit/workitems?ids=${ids.slice(i, i + 100).join(',')}&fields=${fields.join(',')}&api-version=7.1`, token);
+    stories.push(...(data.value || []).map(item => ({
+      id: item.id, title: item.fields['System.Title'] || '', area: item.fields['System.AreaPath'] || '', state: item.fields['System.State'] || '',
+      assignedTo: item.fields['System.AssignedTo']?.displayName || '',
+      estimate: item.fields['Microsoft.VSTS.Scheduling.OriginalEstimate'] ?? null,
+      url: `${base}/_workitems/edit/${item.id}`
+    })));
+  }
+  return { stories, areas, sprint: iteration.name };
 }
 
 async function devopsIdentity(path, token) {
@@ -98,7 +127,7 @@ const openOnPc = (url, chromeAppId) => chromeAppId && chromePath
   ? run(chromePath, [`--profile-directory=${chromeProfile}`, `--app-id=${chromeAppId}`, `--app-launch-url-for-shortcuts-menu-item=${url}`])
   : run('rundll32', ['url.dll,FileProtocolHandler', url]);
 
-export function createHandler(get = devopsGet, store = connectionStore, getIdentity = devopsIdentity, open = openOnPc, settings = settingsStore) {
+export function createHandler(get = devopsGet, store = connectionStore, getIdentity = devopsIdentity, open = openOnPc, settings = settingsStore, getUserStories = devopsUserStories) {
 let tabletCache = null;
 return async function handler(req, res) {
   try {
@@ -111,8 +140,9 @@ return async function handler(req, res) {
     if (tabletOpen) {
       if (req.headers.origin !== `http://${host}`) return reply(res, 403, { error: 'Invalid request origin.' });
       const id = Number(url.searchParams.get('id'));
-      const pr = tabletCache?.body.pullRequests.find(p => p.id === id);
-      if (!pr) return reply(res, 404, { error: 'Pull request not found. Wait for the next refresh.' });
+      const story = url.searchParams.get('type') === 'story';
+      const pr = (story ? tabletCache?.body.userStories : tabletCache?.body.pullRequests)?.find(p => p.id === id);
+      if (!pr) return reply(res, 404, { error: `${story ? 'User story' : 'Pull request'} not found. Wait for the next refresh.` });
       await open(pr.url, (await settings.load()).chromeAppId);
       return reply(res, 200, { ok: true });
     }
@@ -131,6 +161,8 @@ return async function handler(req, res) {
           .sort((a, b) => a.name.localeCompare(b.name));
         const others = (await Promise.all(repositories.map(repo => listPullRequests(base, repo.id, call))))
           .flat().filter(pr => pr.createdBy?.id !== identity);
+        let sprintData = { stories: [], areas: [], sprint: '' };
+        try { sprintData = await getUserStories(base, saved.token); } catch (error) { console.error('User stories failed:', error.message); }
         const mineIds = new Set(prs.map(pr => pr.pullRequestId));
         const items = await Promise.all([...prs, ...others.filter(pr => !mineIds.has(pr.pullRequestId))].map(async pr => {
           let counts = null;
@@ -149,7 +181,7 @@ return async function handler(req, res) {
             counts
           };
         }));
-        tabletCache = { time: Date.now(), body: { updated: new Date().toISOString(), project: `${saved.organization} / ${saved.project}`, pullRequests: items, repositories } };
+        tabletCache = { time: Date.now(), body: { updated: new Date().toISOString(), project: `${saved.organization} / ${saved.project}`, pullRequests: items, userStories: sprintData.stories, areas: sprintData.areas, sprint: sprintData.sprint, repositories } };
       }
       return reply(res, 200, tabletCache.body);
     }

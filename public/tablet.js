@@ -4,6 +4,9 @@ let lastUpdated = null;
 let lastData = null;
 let repoOptions = [];
 let showMine = localStorage.getItem('prdesk.tabletMine') !== 'false';
+let view = localStorage.getItem('prdesk.tabletView') === 'stories' ? 'stories' : 'prs';
+let areaFilter = JSON.parse(localStorage.getItem('prdesk.tabletAreas') || '[]');
+let areaOptions = [];
 let repoFilter = localStorage.getItem('prdesk.tabletRepo') || 'all';
 
 function element(tag, className, text) {
@@ -44,25 +47,57 @@ function card(pr, now) {
   return node;
 }
 
+function storyCard(story) {
+  const node = element('article', `card story state-${story.state.toLowerCase().replace(/[^a-z]/g, '')}`);
+  node.dataset.id = story.id;
+  node.dataset.type = 'story';
+  node.append(element('span', 'story-id', `#${story.id}`));
+  node.append(element('span', 'story-title', story.title));
+  node.append(element('span', story.assignedTo ? 'story-assignee' : 'story-assignee unassigned', story.assignedTo || 'Unassigned'));
+  node.append(element('span', 'story-estimate', story.estimate == null ? '–' : `${story.estimate}h`));
+  return node;
+}
+
+function inSelectedAreas(story) {
+  return !areaFilter.length || areaFilter.some(area => story.area === area || story.area.startsWith(`${area}\\`));
+}
 function updateControls(data) {
   if (repoFilter !== 'all' && !data.repositories.some(repo => repo.id === repoFilter)) repoFilter = 'all';
   repoOptions = [{ id: 'all', name: 'All repositories' }, ...data.repositories];
   $('#repo-button').textContent = repoOptions.find(repo => repo.id === repoFilter).name;
+  const stories = view === 'stories';
+  $('#view-toggle').textContent = stories ? 'Show PRs' : 'Show user stories';
+  $('#author-toggle').hidden = stories;
+  $('#repo-button').hidden = stories;
+  $('#area-button').hidden = !stories;
+  $('#area-button').textContent = areaFilter.length ? (areaFilter.length === 1 ? areaFilter[0].split('\\').pop() : `${areaFilter.length} areas`) : 'All areas';
   $('#author-toggle').textContent = showMine ? "Show others' PRs" : 'Show my PRs';
-  $('#title').textContent = showMine ? 'My open pull requests' : "Others' open pull requests";
+  $('#title').textContent = stories ? (data.sprint ? `Sprint ${data.sprint}` : 'Sprint user stories') : showMine ? 'My open PRs' : "Others' open PRs";
 }
 
 function render(data) {
   lastData = data;
   updateControls(data);
   const now = Date.now();
+  const list = $('#list');
+  if (view === 'stories') {
+    areaOptions = data.areas || [];
+    const stories = (data.userStories || []).filter(inSelectedAreas);
+    $('#project').textContent = data.project;
+    $('#count').textContent = String(stories.length);
+    list.replaceChildren();
+    if (!stories.length) list.append(element('div', 'empty', 'No user stories in this sprint'));
+    for (const story of stories) list.append(storyCard(story));
+    lastUpdated = Date.parse(data.updated);
+    showUpdated();
+    return;
+  }
   const prs = data.pullRequests
     .filter(pr => pr.mine === showMine && (repoFilter === 'all' || pr.repositoryId === repoFilter))
     .sort((a, b) =>
     (a.draft - b.draft) || ((b.counts?.active ?? 0) > 0) - ((a.counts?.active ?? 0) > 0) || Date.parse(a.created) - Date.parse(b.created));
   $('#project').textContent = data.project;
   $('#count').textContent = String(prs.length);
-  const list = $('#list');
   list.replaceChildren();
   if (!prs.length) list.append(element('div', 'empty', 'No open pull requests 🎉'));
   for (const pr of prs) list.append(card(pr, now));
@@ -102,13 +137,19 @@ $('#list').addEventListener('click', async event => {
   const card = event.target.closest('.card');
   if (!card) return;
   try {
-    const response = await fetch(`/api/tablet/open?id=${encodeURIComponent(card.dataset.id)}`, { method: 'POST' });
+    const response = await fetch(`/api/tablet/open?id=${encodeURIComponent(card.dataset.id)}${card.dataset.type ? `&type=${card.dataset.type}` : ''}`, { method: 'POST' });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
     toast(`Opened #${card.dataset.id} on the PC.`);
   } catch (error) {
     toast(`Could not open on the PC: ${error.message}`, true);
   }
+});
+
+$('#view-toggle').addEventListener('click', () => {
+  view = view === 'stories' ? 'prs' : 'stories';
+  localStorage.setItem('prdesk.tabletView', view);
+  if (lastData) render(lastData);
 });
 
 $('#author-toggle').addEventListener('click', () => {
@@ -170,3 +211,40 @@ setInterval(() => {
 }, 1000);
 setInterval(() => { if (lastUpdated && Date.now() - lastUpdated > 3 * REFRESH_MS) $('#updated').textContent = 'Data is stale'; }, 30000);
 refresh();
+
+$('#area-button').addEventListener('click', () => {
+  const cards = $('#area-cards');
+  cards.replaceChildren(...areaOptions.map(area => {
+    const card = element('button', areaFilter.includes(area) ? 'repo-card selected' : 'repo-card', area.split('\\').slice(1).join(' › ') || area);
+    card.type = 'button';
+    card.dataset.path = area;
+    return card;
+  }));
+  $('#area-search').value = '';
+  $('#area-dialog').showModal();
+});
+
+$('#area-cards').addEventListener('click', event => {
+  const card = event.target.closest('.repo-card');
+  if (!card) return;
+  const path = card.dataset.path;
+  areaFilter = areaFilter.includes(path) ? areaFilter.filter(area => area !== path) : [...areaFilter, path];
+  card.classList.toggle('selected', areaFilter.includes(path));
+  localStorage.setItem('prdesk.tabletAreas', JSON.stringify(areaFilter));
+});
+
+$('#area-clear').addEventListener('click', () => {
+  areaFilter = [];
+  localStorage.setItem('prdesk.tabletAreas', '[]');
+  $('#area-cards').querySelectorAll('.selected').forEach(card => card.classList.remove('selected'));
+});
+
+$('#area-close').addEventListener('click', () => {
+  $('#area-dialog').close();
+  if (lastData) render(lastData);
+});
+$('#area-dialog').addEventListener('cancel', () => setTimeout(() => lastData && render(lastData)));
+$('#area-search').addEventListener('input', event => {
+  const term = event.target.value.trim().toLowerCase();
+  for (const card of $('#area-cards').children) card.hidden = !!term && !card.textContent.toLowerCase().includes(term);
+});

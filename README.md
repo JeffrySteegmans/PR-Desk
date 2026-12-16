@@ -35,6 +35,8 @@ $env:PRDESK_TABLET_HOST = '192.168.1.20:4177'
 npm start
 ```
 
+Use **Show user stories** to switch between pull requests and every user story in the current sprint of the project's default team, one line each: ID, title (shortened with an ellipsis if needed), original estimate and assignee. Use the **Areas** button to pick one or more area paths (including their sub-areas); the choice is remembered. This needs the PAT to also have **Work Items (read)** permission. Tap a user story to open it in Azure DevOps on the host PC, just like a PR.
+
 Tap a PR on the tablet to open it on the host PC: in the default browser, or in your installed Chrome web app if you enter its app ID under **Settings → Chrome app** (find it at `chrome://apps`; `PRDESK_CHROME_PROFILE` selects a non-default Chrome profile). Only PRs currently shown on the tablet can be opened, and only from the tablet address. Then open `http://192.168.1.20:4177/tablet` in the tablet's kiosk browser. Requests using that address can only reach the tablet page and its read-only data; the rest of the app stays on `localhost`. There is no login, so anyone on the same network can see your PR titles. Use only a trusted network. Without the variable the server stays on `localhost`.
 
 This app no longer uses Azure CLI. Any previously created Azure CLI cache remains separately in the local `.azure` folder.
