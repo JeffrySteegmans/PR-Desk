@@ -28,6 +28,14 @@
         <span id="notification-status" role="status"></span>
       </div>
     </section>
+    <section class="setup" aria-labelledby="chrome-title">
+      <div class="setup-intro"><h2 id="chrome-title">Chrome app</h2><p>When you tap a PR on the tablet, open it in your installed Azure DevOps Chrome app. Find the app ID at chrome://apps (right-click the app, App info). Leave empty to use the default browser.</p></div>
+      <form id="chrome-form" class="form-action">
+        <input id="chrome-app-id" name="chromeAppId" type="text" maxlength="32" autocomplete="off" spellcheck="false" placeholder="32-letter app ID" aria-label="Chrome app ID">
+        <button class="button subtle" type="submit">Save</button>
+        <span id="chrome-status" role="status"></span>
+      </form>
+    </section>
     <section class="setup" aria-labelledby="connection-title">
       <div class="setup-intro"><h2 id="connection-title">Connection</h2><p>Disconnect removes the saved token.</p></div>
       <div class="form-action">

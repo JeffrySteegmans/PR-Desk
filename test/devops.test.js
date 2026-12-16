@@ -388,3 +388,41 @@ test('saves, restores and removes a validated connection', async () => {
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test('tablet endpoint lists my active PRs using the saved connection', async () => {
+  const me = '11111111-2222-3333-4444-555555555555';
+  const urls = [];
+  const opened = [];
+  const appIds = [];
+  const store = { async load() { return { organization: 'org', project: 'proj', token: 'tok' }; } };
+  const server = http.createServer(createHandler(async url => {
+    urls.push(url);
+    if (url.includes('/threads?')) return [{ status: 'active', comments: [{ commentType: 'text' }] }];
+    return [{ pullRequestId: 7, title: 'Mine', repository: { id: 'r1', name: 'Repo' }, reviewers: [{ vote: 10 }], creationDate: '2026-01-01T00:00:00Z', sourceRefName: 'refs/heads/a', targetRefName: 'refs/heads/main' }];
+  }, store, async () => me, async (url, appId) => { opened.push(url); appIds.push(appId); }, { async load() { return { chromeAppId: 'a'.repeat(32), repositoryIds: [] }; } }));
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const body = await new Promise((resolve, reject) => {
+      http.get({ host: '127.0.0.1', port: server.address().port, path: '/api/tablet', headers: { Host: 'localhost:4177' } }, response => {
+        let data = '';
+        response.on('data', chunk => data += chunk);
+        response.on('end', () => resolve(JSON.parse(data)));
+      }).on('error', reject);
+    });
+    assert.equal(body.pullRequests[0].counts.active, 1);
+    assert.equal(body.pullRequests[0].approvals, 1);
+    assert.equal(body.pullRequests[0].mine, true);
+    assert.deepEqual(body.repositories, []);
+    assert.ok(urls[0].includes(`searchCriteria.creatorId=${me}`));
+    const post = (path, origin) => new Promise((resolve, reject) => {
+      http.request({ host: '127.0.0.1', port: server.address().port, path, method: 'POST', headers: { Host: 'localhost:4177', Origin: origin } }, r => { r.resume(); resolve(r.statusCode); }).on('error', reject).end();
+    });
+    assert.equal(await post('/api/tablet/open?id=999', 'http://localhost:4177'), 404);
+    assert.equal(await post('/api/tablet/open?id=7', 'http://evil.example'), 403);
+    assert.equal(await post('/api/tablet/open?id=7', 'http://localhost:4177'), 200);
+    assert.deepEqual(opened, ['https://dev.azure.com/org/proj/_git/r1/pullrequest/7']);
+    assert.deepEqual(appIds, ['a'.repeat(32)]);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});

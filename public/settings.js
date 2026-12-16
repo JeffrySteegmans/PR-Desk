@@ -68,4 +68,15 @@ $('#logout').addEventListener('click', async () => {
   } catch (error) { message(error.message); }
 });
 
+$('#chrome-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const status = $('#chrome-status');
+  try {
+    const saved = await request('/api/settings', { method: 'POST', body: JSON.stringify({ chromeAppId: $('#chrome-app-id').value }) });
+    status.textContent = saved.chromeAppId ? 'Saved. PRs open in the Chrome app.' : 'Saved. PRs open in the default browser.';
+  } catch (error) { status.textContent = error.message; }
+});
+
+request('/api/settings').then(saved => { $('#chrome-app-id').value = saved.chromeAppId; }).catch(() => {});
+
 updateNotificationControl();

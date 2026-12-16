@@ -24,6 +24,19 @@ Use **Dark mode** in the top bar to switch themes.
 
 Select **Build queue** in the top bar (or open `/builds`) to see queued and running Azure DevOps builds for the connected project, oldest first. It refreshes every minute. This page needs the PAT to also have **Build (read)** permission. The app follows your system theme until you choose a preference, which is remembered in the browser.
 
+### Tablet / kiosk page
+
+`/tablet` is a read-only, big-text dashboard of your own active PRs across the whole project (no repository selection needed), with active-thread counts, approvals and age. It refreshes every minute and keeps showing the last data if a refresh fails. It uses the connection saved by the main app, so connect once on the host computer first.
+
+To show it on another device, give the server your PC's LAN address (give the PC a fixed IP or DHCP reservation) and allow inbound TCP 4177 on the private network only:
+
+```powershell
+$env:PRDESK_TABLET_HOST = '192.168.1.20:4177'
+npm start
+```
+
+Tap a PR on the tablet to open it on the host PC: in the default browser, or in your installed Chrome web app if you enter its app ID under **Settings → Chrome app** (find it at `chrome://apps`; `PRDESK_CHROME_PROFILE` selects a non-default Chrome profile). Only PRs currently shown on the tablet can be opened, and only from the tablet address. Then open `http://192.168.1.20:4177/tablet` in the tablet's kiosk browser. Requests using that address can only reach the tablet page and its read-only data; the rest of the app stays on `localhost`. There is no login, so anyone on the same network can see your PR titles. Use only a trusted network. Without the variable the server stays on `localhost`.
+
 This app no longer uses Azure CLI. Any previously created Azure CLI cache remains separately in the local `.azure` folder.
 
 ## Run

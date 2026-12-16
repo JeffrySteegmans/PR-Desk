@@ -1,9 +1,12 @@
 import http from 'node:http';
+import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { listPullRequests, validOrganization, basicAuthorization, countDiscussionThreads } from './src/devops.js';
+import { listPullRequests, listMyPullRequests, validOrganization, basicAuthorization, countDiscussionThreads } from './src/devops.js';
 import { connectionStore } from './src/connection-store.js';
+import { settingsStore } from './src/app-settings.js';
 
 const port = 4177;
 const origin = `http://localhost:${port}`;
@@ -20,8 +23,15 @@ const files = new Map([
   ['/pull-requests.js', ['pull-requests.js', 'text/javascript; charset=utf-8']],
   ['/notifications.js', ['notifications.js', 'text/javascript; charset=utf-8']],
   ['/auto-refresh.js', ['auto-refresh.js', 'text/javascript; charset=utf-8']],
-  ['/style.css', ['style.css', 'text/css; charset=utf-8']]
+  ['/style.css', ['style.css', 'text/css; charset=utf-8']],
+  ['/tablet', ['tablet.html', 'text/html; charset=utf-8']],
+  ['/tablet.js', ['tablet.js', 'text/javascript; charset=utf-8']],
+  ['/tablet.css', ['tablet.css', 'text/css; charset=utf-8']]
 ]);
+// Optional LAN host (e.g. 192.168.1.20:4177) from which only the read-only tablet page is served.
+const tabletHost = (process.env.PRDESK_TABLET_HOST || '').toLowerCase();
+const tabletPaths = new Set(['/tablet', '/tablet.js', '/tablet.css', '/api/tablet']);
+const TABLET_CACHE_MS = 30000;
 
 function reply(res, status, body, type = 'application/json; charset=utf-8', headers = {}) {
   res.writeHead(status, {
@@ -78,16 +88,90 @@ function projectBase(org, project) {
   return `https://dev.azure.com/${encodeURIComponent(org)}/${encodeURIComponent(project.trim())}`;
 }
 
-export function createHandler(get = devopsGet, store = connectionStore, getIdentity = devopsIdentity) {
+const chromePath = ['ProgramFiles', 'ProgramFiles(x86)', 'LocalAppData']
+  .map(name => process.env[name] && `${process.env[name]}\\Google\\Chrome\\Application\\chrome.exe`)
+  .find(path => path && existsSync(path));
+const chromeProfile = process.env.PRDESK_CHROME_PROFILE || 'Default';
+const run = (file, args) => new Promise((resolve, reject) => execFile(file, args, error => error ? reject(error) : resolve()));
+// Opens in the installed Chrome web app when an app ID is saved in settings, otherwise in the default browser.
+const openOnPc = (url, chromeAppId) => chromeAppId && chromePath
+  ? run(chromePath, [`--profile-directory=${chromeProfile}`, `--app-id=${chromeAppId}`, `--app-launch-url-for-shortcuts-menu-item=${url}`])
+  : run('rundll32', ['url.dll,FileProtocolHandler', url]);
+
+export function createHandler(get = devopsGet, store = connectionStore, getIdentity = devopsIdentity, open = openOnPc, settings = settingsStore) {
+let tabletCache = null;
 return async function handler(req, res) {
   try {
-    if (req.headers.host !== `localhost:${port}`) return reply(res, 403, { error: 'Invalid host.' });
+    const host = String(req.headers.host || '').toLowerCase();
+    const fromTablet = !!tabletHost && host === tabletHost;
+    if (host !== `localhost:${port}` && !fromTablet) return reply(res, 403, { error: 'Invalid host.' });
     const url = new URL(req.url, origin);
+    const tabletOpen = req.method === 'POST' && url.pathname === '/api/tablet/open';
+    if (fromTablet && !tabletOpen && (req.method !== 'GET' || !tabletPaths.has(url.pathname))) return reply(res, 403, { error: 'Not available on this address.' });
+    if (tabletOpen) {
+      if (req.headers.origin !== `http://${host}`) return reply(res, 403, { error: 'Invalid request origin.' });
+      const id = Number(url.searchParams.get('id'));
+      const pr = tabletCache?.body.pullRequests.find(p => p.id === id);
+      if (!pr) return reply(res, 404, { error: 'Pull request not found. Wait for the next refresh.' });
+      await open(pr.url, (await settings.load()).chromeAppId);
+      return reply(res, 200, { ok: true });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/tablet') {
+      if (!tabletCache || Date.now() - tabletCache.time > TABLET_CACHE_MS) {
+        const saved = await store.load();
+        if (!saved) return reply(res, 503, { error: 'Connect PR Desk on the host computer first.' });
+        const base = projectBase(saved.organization, saved.project);
+        const call = path => get(path, saved.token);
+        const identity = await getIdentity(`https://dev.azure.com/${encodeURIComponent(saved.organization)}/_apis/connectionData?connectOptions=0&lastChangeId=-1&lastChangeId64=-1`, saved.token);
+        const prs = await listMyPullRequests(base, identity, call);
+        const { repositoryIds } = await settings.load();
+        const repositories = (await call(`${base}/_apis/git/repositories?api-version=7.1`))
+          .filter(repo => !repo.isDisabled && repositoryIds.includes(repo.id))
+          .map(repo => ({ id: repo.id, name: repo.name }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+        const others = (await Promise.all(repositories.map(repo => listPullRequests(base, repo.id, call))))
+          .flat().filter(pr => pr.createdBy?.id !== identity);
+        const mineIds = new Set(prs.map(pr => pr.pullRequestId));
+        const items = await Promise.all([...prs, ...others.filter(pr => !mineIds.has(pr.pullRequestId))].map(async pr => {
+          let counts = null;
+          try {
+            counts = countDiscussionThreads(await call(`${base}/_apis/git/repositories/${encodeURIComponent(pr.repository?.id)}/pullRequests/${pr.pullRequestId}/threads?api-version=7.1`));
+          } catch { /* show the PR without discussion counts */ }
+          return {
+            id: pr.pullRequestId, title: pr.title, repository: pr.repository?.name || '', repositoryId: pr.repository?.id || '',
+            mine: mineIds.has(pr.pullRequestId), author: pr.createdBy?.displayName || '',
+            source: pr.sourceRefName?.replace(/^refs\/heads\//, '') || '',
+            target: pr.targetRefName?.replace(/^refs\/heads\//, '') || '',
+            url: `${base}/_git/${encodeURIComponent(pr.repository?.id)}/pullrequest/${pr.pullRequestId}`,
+            created: pr.creationDate, draft: !!pr.isDraft, autoComplete: !!pr.autoCompleteSetBy,
+            approvals: (pr.reviewers || []).filter(r => r.vote >= 5).length,
+            rejections: (pr.reviewers || []).filter(r => r.vote < 0).length,
+            counts
+          };
+        }));
+        tabletCache = { time: Date.now(), body: { updated: new Date().toISOString(), project: `${saved.organization} / ${saved.project}`, pullRequests: items, repositories } };
+      }
+      return reply(res, 200, tabletCache.body);
+    }
+    if (tabletCache && url.pathname === '/api/logout') tabletCache = null;
     if (files.has(url.pathname) && req.method === 'GET') {
       const [name, type] = files.get(url.pathname);
       return reply(res, 200, await readFile(new URL(`./public/${name}`, import.meta.url)), type);
     }
     if (req.method === 'POST' && req.headers.origin !== origin) return reply(res, 403, { error: 'Invalid request origin.' });
+    if (url.pathname === '/api/settings' && req.method === 'GET') return reply(res, 200, await settings.load());
+    if (url.pathname === '/api/settings' && req.method === 'POST') {
+      const { chromeAppId } = await bodyJson(req);
+      const value = typeof chromeAppId === 'string' ? chromeAppId.trim() : chromeAppId;
+      await settings.save({ chromeAppId: value });
+      return reply(res, 200, { chromeAppId: value });
+    }
+    if (url.pathname === '/api/selection' && req.method === 'POST') {
+      const { repositoryIds } = await bodyJson(req);
+      await settings.save({ repositoryIds });
+      tabletCache = null;
+      return reply(res, 200, { repositoryIds });
+    }
     if (url.pathname === '/api/login' && req.method === 'POST') {
       const { organization, project, token } = await bodyJson(req);
       if (typeof token !== 'string' || !token || token.length > 1024 || /\s/.test(token)) {
@@ -165,7 +249,7 @@ return async function handler(req, res) {
       return reply(res, 200, recent.map(pr => ({
         id: pr.pullRequestId, title: pr.title, author: pr.createdBy?.displayName || 'Unknown author',
         authorId: typeof pr.createdBy?.id === 'string' && pr.createdBy.id.trim() ? pr.createdBy.id : null,
-        created: pr.creationDate, closed: pr.closedDate, status: String(pr.status || '').toLowerCase(), draft: !!pr.isDraft,
+        created: pr.creationDate, closed: pr.closedDate, status: String(pr.status || '').toLowerCase(), draft: !!pr.isDraft, autoComplete: !!pr.autoCompleteSetBy,
         reviewers: (Array.isArray(pr.reviewers) ? pr.reviewers : []).map(r => ({ id: typeof r.id === 'string' ? r.id : null, vote: Number(r.vote) || 0 })),
         source: pr.sourceRefName?.replace(/^refs\/heads\//, '') || '',
         target: pr.targetRefName?.replace(/^refs\/heads\//, '') || '',
@@ -228,5 +312,9 @@ return async function handler(req, res) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  http.createServer(createHandler()).listen(port, 'localhost', () => console.log(`PR viewer running at ${origin}`));
+  const bindAddress = tabletHost ? '0.0.0.0' : '127.0.0.1';
+  http.createServer(createHandler()).listen(port, bindAddress, () => {
+    console.log(`PR viewer running at ${origin}`);
+    if (tabletHost) console.log(`Tablet page available at http://${tabletHost}/tablet`);
+  });
 }
