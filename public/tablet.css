@@ -1,0 +1,47 @@
+:root { color-scheme: dark light; font-family: system-ui, "Segoe UI", sans-serif; --bg: #002b36; --card: #073642; --text: #93a1a1; --strong: #eee8d5; --muted: #839496; --track: #586e75; --pressed: #0a4655; --on-accent: #002b36; --green: #859900; --orange: #cb4b16; --yellow: #b58900; --red: #dc322f; --cyan: #2aa198; }
+@media (prefers-color-scheme: light) { :root { --bg: #fdf6e3; --card: #eee8d5; --text: #657b83; --strong: #073642; --muted: #586e75; --track: #93a1a1; --pressed: #e4ddc7; --on-accent: #fdf6e3; } }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); cursor: none; user-select: none; -webkit-user-select: none; overflow-x: hidden; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 18px 28px; border-bottom: 2px solid var(--card); }
+h1 { margin: 0; font-size: 30px; }
+p { margin: 4px 0 0; color: var(--muted); font-size: 16px; }
+.summary { text-align: right; display: flex; flex-direction: column; align-items: flex-end; position: relative; }
+.refresh-countdown { flex: none; width: 28px; height: 28px; transform: rotate(-90deg); fill: none; stroke-width: 3; }
+.countdown-track { stroke: var(--track); }
+.countdown-remaining { stroke: var(--cyan); }
+.refresh-countdown.loading .countdown-remaining { stroke-dashoffset: 75; animation: spin 1s linear infinite; transform-origin: center; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.summary strong { font-size: 44px; line-height: 1; color: var(--cyan); }
+.summary span { color: var(--muted); font-size: 15px; margin-top: 4px; }
+.notice { margin: 12px 28px 0; padding: 10px 16px; border-radius: 8px; background: var(--yellow); color: var(--on-accent); font-weight: 600; font-size: 18px; }
+.notice.ok { background: var(--green); }
+.card { cursor: pointer; }
+.card:active { background: var(--pressed); }
+[hidden] { display: none !important; }
+main { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; padding: 20px 28px; }
+.card { background: var(--card); border-left: 8px solid var(--muted); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.card.attention { border-left-color: var(--orange); }
+.card.approved { border-left-color: var(--green); }
+.card.draft { opacity: .7; }
+.title { color: var(--strong); font-size: 22px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.meta { color: var(--muted); font-size: 16px; overflow-wrap: anywhere; }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.badge { padding: 4px 12px; border-radius: 999px; font-size: 16px; font-weight: 700; background: var(--bg); color: var(--text); }
+.badge.active { background: var(--orange); color: #fdf6e3; }
+.badge.good { background: var(--green); color: var(--on-accent); }
+.badge.bad { background: var(--red); color: #fdf6e3; }
+.badge.draft { background: var(--yellow); color: var(--on-accent); }
+.badge.auto { background: var(--cyan); color: var(--on-accent); }
+.empty { grid-column: 1 / -1; text-align: center; padding: 80px 0; font-size: 34px; color: var(--green); }
+.controls { display: flex; gap: 14px; align-items: center; margin-left: auto; margin-right: 28px; }
+.count-row { display: flex; align-items: center; gap: 14px; }
+.toggle { font: inherit; font-size: 18px; font-weight: 600; padding: 10px 16px; border-radius: 8px; border: 2px solid var(--track); background: var(--card); color: var(--strong); cursor: pointer; }
+.toggle:active { background: var(--pressed); }
+
+.repo-dialog { width: min(900px, 92vw); max-height: 88vh; overflow: auto; border: 2px solid var(--track); border-radius: 14px; background: var(--bg); color: var(--strong); padding: 20px 24px; }
+.repo-dialog::backdrop { background: rgba(0, 43, 54, .75); }
+.repo-dialog h2 { margin: 0 0 16px; font-size: 26px; }
+.repo-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.repo-card { font: inherit; font-size: 20px; font-weight: 600; text-align: left; padding: 18px; border-radius: 10px; border: 2px solid transparent; border-left: 8px solid var(--muted); background: var(--card); color: var(--strong); overflow-wrap: anywhere; cursor: pointer; }
+.repo-card.selected { border-color: var(--cyan); border-left-color: var(--cyan); }
+.repo-card:active { background: var(--pressed); }

@@ -146,6 +146,7 @@ function renderRepositories(focusId = null) {
       const hadFocus = document.activeElement === input;
       if (input.checked) state.selected.add(repo.id); else state.selected.delete(repo.id);
       saveSelection(store, state.organization, state.project, state.selected);
+      syncSelection();
       renderRepositories(hadFocus ? repo.id : null);
       loadPullRequests();
     });
@@ -156,6 +157,12 @@ function renderRepositories(focusId = null) {
 }
 
 $('#repo-search').addEventListener('input', () => renderRepositories());
+
+// Shares the selected repositories with the tablet page.
+function syncSelection() {
+  const repositoryIds = state.repos.filter(repo => state.selected.has(repo.id)).map(repo => repo.id);
+  request('/api/selection', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repositoryIds }) }).catch(() => {});
+}
 
 function empty(title, detail) {
   const wrapper = element('div', 'empty');
@@ -224,6 +231,7 @@ function renderPullRequests(groups, uncertain = false, closed = false) {
           row.append(element('span', 'approved-badge', byMe ? 'Approved by you' : 'Approved'));
         }
       }
+      if (!closed && pr.autoComplete) row.append(element('span', 'autocomplete-badge', 'Auto-complete'));
       if (pr.draft) row.append(element('span', 'draft', 'Draft'));
       section.append(row);
     }
@@ -588,6 +596,7 @@ async function loadRepositories() {
     state.repos.sort((a, b) => a.name.localeCompare(b.name));
     state.selected = selected;
     $('#repo-search').disabled = false;
+    syncSelection();
     renderRepositories();
     await loadIdentity();
     await loadPullRequests();

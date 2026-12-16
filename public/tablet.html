@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>My PRs · PR Desk</title>
+  <link rel="stylesheet" href="/tablet.css">
+  <script type="module" src="/tablet.js"></script>
+</head>
+<body>
+  <header>
+    <div><h1 id="title">My open pull requests</h1><p id="project"></p></div>
+    <div class="controls">
+      <button id="author-toggle" class="toggle" type="button">Show others' PRs</button>
+      <button id="repo-button" class="toggle" type="button">All repositories</button>
+    </div>
+    <div class="summary"><div class="count-row"><svg id="refresh-countdown" class="refresh-countdown" viewBox="0 0 20 20" role="img" aria-label="Next refresh"><circle class="countdown-track" cx="10" cy="10" r="8"></circle><circle class="countdown-remaining" cx="10" cy="10" r="8" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"></circle></svg><strong id="count">–</strong></div><span id="updated">Loading…</span></div>
+  </header>
+  <dialog id="repo-dialog" class="repo-dialog"><h2>Choose repository</h2><div id="repo-cards" class="repo-cards"></div><button id="repo-close" class="toggle" type="button">Close</button></dialog>
+  <div id="notice" class="notice" role="alert" hidden></div>
+  <main id="list" aria-live="polite"></main>
+</body>
+</html>

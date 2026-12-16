@@ -23,6 +23,17 @@ export function countDiscussionThreads(threads) {
   return counts;
 }
 
+export async function listMyPullRequests(base, creatorId, get) {
+  if (typeof creatorId !== 'string' || !/^[0-9a-f-]{36}$/i.test(creatorId)) throw new Error('A valid creator ID is required.');
+  const all = [];
+  const pageSize = 100;
+  for (let skip = 0; ; skip += pageSize) {
+    const page = await get(`${base}/_apis/git/pullrequests?searchCriteria.status=active&searchCriteria.creatorId=${creatorId}&$top=${pageSize}&$skip=${skip}&api-version=7.1`);
+    all.push(...page);
+    if (page.length < pageSize) return all;
+  }
+}
+
 export async function listPullRequests(base, repository, get, status = 'active', minTime = null) {
   if (!['active', 'completed', 'abandoned'].includes(status)) {
     throw new Error('Unsupported pull request status.');
