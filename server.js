@@ -95,6 +95,7 @@ async function devopsUserStories(base, token) {
     stories.push(...(data.value || []).map(item => ({
       id: item.id, title: item.fields['System.Title'] || '', area: item.fields['System.AreaPath'] || '', state: item.fields['System.State'] || '',
       assignedTo: item.fields['System.AssignedTo']?.displayName || '',
+      assignedToId: item.fields['System.AssignedTo']?.id || '',
       estimate: item.fields['Microsoft.VSTS.Scheduling.OriginalEstimate'] ?? null,
       url: `${base}/_workitems/edit/${item.id}`
     })));
@@ -181,7 +182,7 @@ return async function handler(req, res) {
             counts
           };
         }));
-        tabletCache = { time: Date.now(), body: { updated: new Date().toISOString(), project: `${saved.organization} / ${saved.project}`, pullRequests: items, userStories: sprintData.stories, areas: sprintData.areas, sprint: sprintData.sprint, repositories } };
+        tabletCache = { time: Date.now(), body: { updated: new Date().toISOString(), project: `${saved.organization} / ${saved.project}`, pullRequests: items, userStories: sprintData.stories.map(({ assignedToId, ...story }) => ({ ...story, mine: !!assignedToId && assignedToId === identity })), areas: sprintData.areas, sprint: sprintData.sprint, repositories } };
       }
       return reply(res, 200, tabletCache.body);
     }

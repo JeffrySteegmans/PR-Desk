@@ -14,6 +14,8 @@
     <div class="controls">
       <button id="view-toggle" class="toggle" type="button">Show user stories</button>
       <button id="author-toggle" class="toggle" type="button">Show others' PRs</button>
+      <button id="story-owner-toggle" class="toggle" type="button" hidden>Show all stories</button>
+      <button id="state-button" class="toggle" type="button" hidden>All statuses</button>
       <button id="area-button" class="toggle" type="button" hidden>All areas</button>
       <button id="repo-button" class="toggle" type="button">All repositories</button>
     </div>
@@ -24,6 +26,11 @@
     <div class="area-top"><h2>Choose areas</h2><input id="area-search" type="search" placeholder="Search areas…" autocomplete="off"></div>
     <div id="area-cards" class="repo-cards"></div>
     <div class="area-actions"><button id="area-clear" class="toggle" type="button">Show all areas</button><button id="area-close" class="toggle" type="button">Done</button></div>
+  </dialog>
+  <dialog id="state-dialog" class="repo-dialog">
+    <h2>Choose statuses</h2>
+    <div id="state-cards" class="repo-cards"></div>
+    <div class="area-actions"><button id="state-clear" class="toggle" type="button">Show all statuses</button><button id="state-close" class="toggle" type="button">Done</button></div>
   </dialog>
   <div id="notice" class="notice" role="alert" hidden></div>
   <main id="list" aria-live="polite"></main>

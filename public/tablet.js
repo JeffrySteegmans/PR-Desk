@@ -5,7 +5,10 @@ let lastData = null;
 let repoOptions = [];
 let showMine = localStorage.getItem('prdesk.tabletMine') !== 'false';
 let view = localStorage.getItem('prdesk.tabletView') === 'stories' ? 'stories' : 'prs';
+let onlyMyStories = localStorage.getItem('prdesk.tabletMyStories') === 'true';
 let areaFilter = JSON.parse(localStorage.getItem('prdesk.tabletAreas') || '[]');
+let stateFilter = JSON.parse(localStorage.getItem('prdesk.tabletStates') || '[]');
+let stateOptions = [];
 let areaOptions = [];
 let repoFilter = localStorage.getItem('prdesk.tabletRepo') || 'all';
 
@@ -70,6 +73,10 @@ function updateControls(data) {
   $('#author-toggle').hidden = stories;
   $('#repo-button').hidden = stories;
   $('#area-button').hidden = !stories;
+  $('#state-button').hidden = !stories;
+  $('#state-button').textContent = stateFilter.length ? (stateFilter.length === 1 ? stateFilter[0] : `${stateFilter.length} statuses`) : 'All statuses';
+  $('#story-owner-toggle').hidden = !stories;
+  $('#story-owner-toggle').textContent = onlyMyStories ? 'Show all stories' : 'Show my stories';
   $('#area-button').textContent = areaFilter.length ? (areaFilter.length === 1 ? areaFilter[0].split('\\').pop() : `${areaFilter.length} areas`) : 'All areas';
   $('#author-toggle').textContent = showMine ? "Show others' PRs" : 'Show my PRs';
   $('#title').textContent = stories ? (data.sprint ? `Sprint ${data.sprint}` : 'Sprint user stories') : showMine ? 'My open PRs' : "Others' open PRs";
@@ -82,7 +89,8 @@ function render(data) {
   const list = $('#list');
   if (view === 'stories') {
     areaOptions = data.areas || [];
-    const stories = (data.userStories || []).filter(inSelectedAreas);
+    stateOptions = [...new Set((data.userStories || []).map(story => story.state))].sort((a, b) => a.localeCompare(b));
+    const stories = (data.userStories || []).filter(story => inSelectedAreas(story) && (!onlyMyStories || story.mine) && (!stateFilter.length || stateFilter.includes(story.state)));
     $('#project').textContent = data.project;
     $('#count').textContent = String(stories.length);
     list.replaceChildren();
@@ -152,6 +160,12 @@ $('#view-toggle').addEventListener('click', () => {
   if (lastData) render(lastData);
 });
 
+$('#story-owner-toggle').addEventListener('click', () => {
+  onlyMyStories = !onlyMyStories;
+  localStorage.setItem('prdesk.tabletMyStories', String(onlyMyStories));
+  if (lastData) render(lastData);
+});
+
 $('#author-toggle').addEventListener('click', () => {
   showMine = !showMine;
   localStorage.setItem('prdesk.tabletMine', String(showMine));
@@ -211,6 +225,34 @@ setInterval(() => {
 }, 1000);
 setInterval(() => { if (lastUpdated && Date.now() - lastUpdated > 3 * REFRESH_MS) $('#updated').textContent = 'Data is stale'; }, 30000);
 refresh();
+
+$('#state-button').addEventListener('click', () => {
+  $('#state-cards').replaceChildren(...[...new Set([...stateOptions, ...stateFilter])].map(state => {
+    const card = element('button', stateFilter.includes(state) ? 'repo-card selected' : 'repo-card', state);
+    card.type = 'button';
+    card.dataset.state = state;
+    return card;
+  }));
+  $('#state-dialog').showModal();
+});
+
+$('#state-cards').addEventListener('click', event => {
+  const card = event.target.closest('.repo-card');
+  if (!card) return;
+  const state = card.dataset.state;
+  stateFilter = stateFilter.includes(state) ? stateFilter.filter(item => item !== state) : [...stateFilter, state];
+  card.classList.toggle('selected', stateFilter.includes(state));
+  localStorage.setItem('prdesk.tabletStates', JSON.stringify(stateFilter));
+});
+
+$('#state-clear').addEventListener('click', () => {
+  stateFilter = [];
+  localStorage.setItem('prdesk.tabletStates', '[]');
+  $('#state-cards').querySelectorAll('.selected').forEach(card => card.classList.remove('selected'));
+});
+
+$('#state-close').addEventListener('click', () => $('#state-dialog').close());
+$('#state-dialog').addEventListener('close', () => { if (lastData) render(lastData); });
 
 $('#area-button').addEventListener('click', () => {
   const cards = $('#area-cards');
