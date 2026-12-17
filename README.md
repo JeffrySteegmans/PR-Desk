@@ -39,6 +39,24 @@ Use **Show user stories** to switch between pull requests and every user story i
 
 Tap a PR on the tablet to open it on the host PC: in the default browser, or in your installed Chrome web app if you enter its app ID under **Settings → Chrome app** (find it at `chrome://apps`; `PRDESK_CHROME_PROFILE` selects a non-default Chrome profile). Only PRs currently shown on the tablet can be opened, and only from the tablet address. Then open `http://192.168.1.20:4177/tablet` in the tablet's kiosk browser. Requests using that address can only reach the tablet page and its read-only data; the rest of the app stays on `localhost`. There is no login, so anyone on the same network can see your PR titles. Use only a trusted network. Without the variable the server stays on `localhost`.
 
+#### Android tablet over USB (adb)
+
+If Wi-Fi isn't an option (for example on a corporate network), connect an Android tablet over USB and forward the port with `adb reverse tcp:4177 tcp:4177`, then open `http://localhost:4177/tablet` on the tablet. The rule is lost whenever the USB connection resets (laptop sleep, dock hub power saving, screen lock).
+
+To prevent resets:
+
+- In **Device Manager → Universal Serial Bus controllers**, open each **Generic SuperSpeed USB Hub**, **Generic USB Hub** and **USB Root Hub (USB 3.0)** and, on **Power Management**, untick **Allow the computer to turn off this device to save power**. Also try the dock's own entry, and update the dock firmware (for example with Lenovo Commercial Vantage).
+- Set sleep to **Never** when plugged in, and lock with Win+L instead of turning the screen off.
+- On the tablet, enable **Developer options → Stay awake** and set USB configuration to **File transfer**.
+
+To restore the rule automatically, leave `scripts\adb-keepalive.ps1` running. It uses `adb` from your PATH and port 4177 by default; pass `-Adb` and `-Port` to override:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\adb-keepalive.ps1 -Adb C:\Tools\adb\adb.exe
+```
+
+To start it at login, put a shortcut to that command (with the full script path) in the folder opened by `shell:startup`.
+
 This app no longer uses Azure CLI. Any previously created Azure CLI cache remains separately in the local `.azure` folder.
 
 ## Run
