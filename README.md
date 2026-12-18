@@ -26,7 +26,7 @@ Select **Build queue** in the top bar (or open `/builds`) to see queued and runn
 
 ### Tablet / kiosk page
 
-`/tablet` is a read-only, big-text dashboard of your own active PRs across the whole project (no repository selection needed), with active-thread counts, approvals and age. It refreshes every minute and keeps showing the last data if a refresh fails. It uses the connection saved by the main app, so connect once on the host computer first.
+`/tablet` is a read-only, big-text dashboard of your own active PRs across the whole project (no repository selection needed), with active-thread counts, approvals and age. It refreshes every minute (tap the countdown ring to refresh immediately) and keeps showing the last data if a refresh fails. It uses the connection saved by the main app, so connect once on the host computer first.
 
 To show it on another device, give the server your PC's LAN address (give the PC a fixed IP or DHCP reservation) and allow inbound TCP 4177 on the private network only:
 
