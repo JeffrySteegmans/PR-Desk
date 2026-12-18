@@ -33,12 +33,18 @@ function card(pr, now) {
   const approved = pr.approvals > 0 && pr.rejections === 0;
   const node = element('article', ['card', active ? 'attention' : approved ? 'approved' : '', pr.draft ? 'draft' : ''].join(' ').trim());
   node.dataset.id = pr.id;
+  if (active) {
+    const count = element('span', 'count-badge', active > 99 ? '99+' : String(active));
+    count.title = `${active} active ${active === 1 ? 'thread' : 'threads'}`;
+    node.append(count);
+    node.classList.add('has-count');
+  }
   node.append(element('div', 'title', `#${pr.id} ${pr.title}`));
   node.append(element('div', 'meta', `${pr.mine ? '' : `${pr.author} · `}${pr.repository} · ${pr.source} → ${pr.target} · open ${age(pr.created, now)}`));
   const badges = element('div', 'badges');
   if (pr.draft) badges.append(badge('Draft', 'draft'));
   if (pr.autoComplete) badges.append(badge('Auto-complete', 'auto'));
-  if (active) badges.append(badge(`${active} active ${active === 1 ? 'thread' : 'threads'}`, 'active'));
+  if (pr.conflicts) badges.append(badge('Merge conflicts', 'bad'));
   if (pr.counts) {
     const resolved = pr.counts.resolved + pr.counts.wontFix + pr.counts.closed + pr.counts.byDesign;
     if (resolved) badges.append(badge(`${resolved} resolved`, ''));

@@ -20,6 +20,9 @@ p { margin: 4px 0 0; color: var(--muted); font-size: 16px; }
 [hidden] { display: none !important; }
 main { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 16px; padding: 20px 28px; }
 .card { background: var(--card); border-left: 8px solid var(--muted); border-radius: 10px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.card { position: relative; }
+.card.has-count .title { padding-right: 28px; }
+.count-badge { position: absolute; top: -10px; right: -10px; min-width: 30px; height: 30px; padding: 0 8px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--red); color: #fdf6e3; font-size: 17px; font-weight: 700; box-shadow: 0 0 0 3px var(--bg); }
 .card.attention { border-left-color: var(--orange); }
 .card.approved { border-left-color: var(--green); }
 .card.draft { opacity: .7; }
