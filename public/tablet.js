@@ -218,6 +218,8 @@ async function refresh() {
   drawRing();
 }
 
+ring.addEventListener('click', refresh);
+
 setInterval(() => {
   if (loading) return;
   if (Date.now() >= nextAt) refresh();
