@@ -177,6 +177,7 @@ return async function handler(req, res) {
             target: pr.targetRefName?.replace(/^refs\/heads\//, '') || '',
             url: `${base}/_git/${encodeURIComponent(pr.repository?.id)}/pullrequest/${pr.pullRequestId}`,
             created: pr.creationDate, draft: !!pr.isDraft, autoComplete: !!pr.autoCompleteSetBy,
+                        conflicts: pr.mergeStatus === 'conflicts',
             approvals: (pr.reviewers || []).filter(r => r.vote >= 5).length,
             rejections: (pr.reviewers || []).filter(r => r.vote < 0).length,
             counts
